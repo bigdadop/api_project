@@ -1,0 +1,15 @@
+# Tool configuration only. Dependencies are managed by Conda (environment.yml)
+# and the app is started with ./run.sh - nothing here needs pip.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["app/static/vendor"]
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, import sorting, bugbear and pyupgrade rules.
+select = ["E", "W", "F", "I", "B", "UP"]

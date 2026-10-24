@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, method_badge, empty_state %}
+{% block title %}Test cases{% endblock %}
+{% block heading %}Test cases{% endblock %}
+{% block subtitle %}<p class="subtitle">Each test case is one HTTP request plus the checks its response must pass. Positive and negative tests are both just expectations.</p>{% endblock %}
+{% block actions %}<a class="btn btn-primary" href="{{ url_for('dashboard.test_case_new') }}">{{ icon("plus") }} New test case</a>{% endblock %}
+
+{% block content %}
+<form class="toolbar" method="get" action="{{ url_for('dashboard.test_case_list') }}" role="search">
+  <div class="field grow">
+    <label for="q">Search</label>
+    <input class="input" id="q" name="q" type="search" value="{{ filters.q }}" placeholder="Name or URL">
+  </div>
+  <div class="field">
+    <label for="method">Method</label>
+    <select class="select" id="method" name="method" data-autosubmit>
+      <option value="">Any method</option>
+      {% for method in methods %}<option value="{{ method }}"{% if filters.method == method %} selected{% endif %}>{{ method }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="tag">Tag</label>
+    <select class="select" id="tag" name="tag" data-autosubmit>
+      <option value="">Any tag</option>
+      {% for tag in tags %}<option value="{{ tag }}"{% if filters.tag == tag %} selected{% endif %}>{{ tag }}</option>{% endfor %}
+    </select>
+  </div>
+  <button class="btn" type="submit">Filter</button>
+  {% if filtered %}<a class="btn btn-ghost" href="{{ url_for('dashboard.test_case_list') }}">Clear</a>{% endif %}
+</form>
+
+<div class="card">
+  {% if cases %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Test case</th><th>Request</th><th>Expects</th><th class="num">Suites</th><th class="actions"><span class="sr-only">Actions</span></th></tr>
+      </thead>
+      <tbody>
+      {% for case in cases %}
+        {% set expected = case.expected or {} %}
+        <tr>
+          <td>
+            <a class="cell-title" href="{{ url_for('dashboard.test_case_detail', case_id=case.id) }}">{{ case.name }}</a>
+            {% if case.description %}<div class="cell-sub">{{ case.description | truncate(110) }}</div>{% endif %}
+            <div>{% for tag in case.tags %}<a class="tag" href="{{ url_for('dashboard.test_case_list', tag=tag) }}">{{ tag }}</a>{% endfor %}</div>
+          </td>
+          <td>
+            {{ method_badge(case.method) }}
+            <div class="cell-sub mono truncate" title="{{ case.url }}">{{ case.url }}</div>
+          </td>
+          <td class="nowrap small">
+            {% if expected.status_code is defined %}status {{ expected.status_code if expected.status_code is number else expected.status_code | join(" / ") }}{% endif %}
+            <div class="cell-sub">{{ (expected | length) }} check type{{ '' if expected | length == 1 else 's' }}</div>
+          </td>
+          <td class="num">{{ case.suite_links | length }}</td>
+          <td class="actions">
+            <a class="btn btn-sm" href="{{ url_for('dashboard.run_page', test_case_id=case.id) }}" title="Run this test">{{ icon("play") }} Run</a>
+            <a class="btn btn-sm btn-ghost" href="{{ url_for('dashboard.test_case_edit', case_id=case.id) }}">Edit</a>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card-footer small muted">{{ cases | length }} test case{{ '' if cases | length == 1 else 's' }}{% if filtered %} match your filters{% endif %}</div>
+  {% elif filtered %}
+    {{ empty_state("tests", "No matching test cases", "Nothing matches these filters. Try a different search or clear the filters.") }}
+  {% else %}
+    {{ empty_state("tests", "No test cases yet", "Create your first test case: pick a method and URL, then describe what a correct response looks like.", url_for('dashboard.test_case_new'), "New test case") }}
+  {% endif %}
+</div>
+{% endblock %}

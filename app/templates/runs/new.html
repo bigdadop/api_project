@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf_field %}
+{% block title %}Run tests{% endblock %}
+{% block heading %}Run tests{% endblock %}
+{% block subtitle %}<p class="subtitle">Runs execute immediately and synchronously. Every request is checked against the outbound request policy before it is sent.</p>{% endblock %}
+
+{% block content %}
+<div class="grid grid-2">
+  <section class="card" aria-labelledby="run-suite-title">
+    <div class="card-header"><h2 id="run-suite-title">{{ icon("suites") }} Run a suite</h2></div>
+    <div class="card-body">
+      {% if suites %}
+      <form method="post" action="{{ url_for('dashboard.start_run') }}" data-loading="Running suite…">
+        {{ csrf_field() }}
+        <input type="hidden" name="target" value="suite">
+        <div class="field">
+          <label for="suite_id">Suite</label>
+          <select class="select" id="suite_id" name="suite_id" required>
+            {% for suite in suites %}
+            <option value="{{ suite.id }}"{% if selected_suite == suite.id %} selected{% endif %}>{{ suite.name }} ({{ suite.links | length }} test{{ '' if suite.links | length == 1 else 's' }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field mt-2">
+          <label for="suite_environment_id">Environment</label>
+          <select class="select" id="suite_environment_id" name="environment_id">
+            <option value="">Suite default environment</option>
+            {% for env in environments %}<option value="{{ env.id }}">{{ env.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <button class="btn btn-primary mt-2" type="submit">{{ icon("play") }} <span class="btn-text">Run suite</span></button>
+      </form>
+      {% else %}
+      <p class="muted mb-0">No suites yet. <a href="{{ url_for('dashboard.suite_new') }}">Create a suite</a> to run several tests together.</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="run-case-title">
+    <div class="card-header"><h2 id="run-case-title">{{ icon("tests") }} Run a single test case</h2></div>
+    <div class="card-body">
+      {% if test_cases %}
+      <form method="post" action="{{ url_for('dashboard.start_run') }}" data-loading="Running test…">
+        {{ csrf_field() }}
+        <input type="hidden" name="target" value="test_case">
+        <div class="field">
+          <label for="test_case_id">Test case</label>
+          <select class="select" id="test_case_id" name="test_case_id" required>
+            {% for case in test_cases %}
+            <option value="{{ case.id }}"{% if selected_case == case.id %} selected{% endif %}>{{ case.method }} &middot; {{ case.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field mt-2">
+          <label for="case_environment_id">Environment</label>
+          <select class="select" id="case_environment_id" name="environment_id">
+            {% for env in environments %}<option value="{{ env.id }}"{% if selected_environment == env.id %} selected{% endif %}>{{ env.name }}</option>{% endfor %}
+            <option value="">No environment (absolute URL only)</option>
+          </select>
+        </div>
+        <button class="btn btn-primary mt-2" type="submit">{{ icon("play") }} <span class="btn-text">Run test</span></button>
+      </form>
+      {% else %}
+      <p class="muted mb-0">No test cases yet. <a href="{{ url_for('dashboard.test_case_new') }}">Create a test case</a> first.</p>
+      {% endif %}
+    </div>
+  </section>
+</div>
+<p class="muted small mt-2" id="run-status" role="status" aria-live="polite"></p>
+
+<section class="card mt-2">
+  <div class="card-header"><h2>Run from scripts or CI</h2></div>
+  <div class="card-body small">
+    <p>The same runs are available through the REST API (see <a href="{{ url_for('dashboard.api_docs') }}">API docs</a>):</p>
+    <pre class="code short" id="curl-example">curl -s -X POST {{ request.host_url }}api/v1/runs \
+  -H "Content-Type: application/json" \
+  -d '{"suite_id": {{ suites[0].id if suites else 1 }}}'</pre>
+    <div class="row mt-1">
+      <button type="button" class="btn btn-sm hidden" data-js-only data-copy="curl-example">{{ icon("copy") }} Copy</button>
+      <span class="muted">or from a terminal: <code>./run.sh run-suite "{{ suites[0].name if suites else 'Suite name' }}"</code> (exit code 1 unless every test passes)</span>
+    </div>
+  </div>
+</section>
+{% endblock %}

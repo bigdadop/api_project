@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, status_badge, ratio_bar, run_counts, empty_state, csrf_field, run_target_label %}
+{% block title %}Overview{% endblock %}
+{% block heading %}Overview{% endblock %}
+{% block subtitle %}<p class="subtitle">Define HTTP tests, run them against approved APIs and review every check. Everything runs locally.</p>{% endblock %}
+{% block actions %}
+<a class="btn" href="{{ url_for('dashboard.test_case_new') }}">{{ icon("plus") }} New test case</a>
+<a class="btn btn-primary" href="{{ url_for('dashboard.run_page') }}">{{ icon("play") }} Run tests</a>
+{% endblock %}
+
+{% block content %}
+{% if stats.test_cases == 0 %}
+<div class="callout mb-2">
+  <h3>Get started</h3>
+  <ol>
+    <li>Create an <a href="{{ url_for('dashboard.environment_new') }}">environment</a> with the base URL of an API you are authorized to test.</li>
+    <li>Add the host to <code>APITF_ALLOWED_TARGET_HOSTS</code> in <code>.env</code> (the bundled mock API needs no allowlisting).</li>
+    <li>Create a <a href="{{ url_for('dashboard.test_case_new') }}">test case</a>, group tests into a <a href="{{ url_for('dashboard.suite_new') }}">suite</a> and run it.</li>
+  </ol>
+  <p class="mt-1 small">Want the demo data? Run <code>./run.sh reset</code> to restore the sample suites.</p>
+</div>
+{% endif %}
+
+<div class="grid grid-4">
+  <a class="card stat" href="{{ url_for('dashboard.test_case_list') }}">
+    <div class="stat-label">{{ icon("tests") }} Test cases</div>
+    <div class="stat-value">{{ stats.test_cases }}</div>
+    <div class="stat-meta">HTTP requests with expectations</div>
+  </a>
+  <a class="card stat" href="{{ url_for('dashboard.suite_list') }}">
+    <div class="stat-label">{{ icon("suites") }} Suites</div>
+    <div class="stat-value">{{ stats.suites }}</div>
+    <div class="stat-meta">Ordered groups of tests</div>
+  </a>
+  <a class="card stat" href="{{ url_for('dashboard.environment_list') }}">
+    <div class="stat-label">{{ icon("environments") }} Environments</div>
+    <div class="stat-value">{{ stats.environments }}</div>
+    <div class="stat-meta">Base URLs, variables, secret refs</div>
+  </a>
+  <a class="card stat" href="{{ url_for('dashboard.run_history') }}">
+    <div class="stat-label">{{ icon("history") }} Runs</div>
+    <div class="stat-value">{{ stats.runs }}</div>
+    <div class="stat-meta">
+      {% if stats.recent_pass_rate is not none %}
+        {{ stats.recent_pass_rate }}% of tests passed in the last {{ stats.recent_runs }} run{{ '' if stats.recent_runs == 1 else 's' }}
+      {% else %}No runs yet{% endif %}
+    </div>
+  </a>
+</div>
+
+<div class="grid grid-main-side mt-3">
+  <section class="card" aria-labelledby="recent-runs-title">
+    <div class="card-header">
+      <h2 id="recent-runs-title">Recent runs</h2>
+      <a class="btn btn-sm btn-ghost" href="{{ url_for('dashboard.run_history') }}">View all</a>
+    </div>
+    {% if recent_runs %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Run</th><th>Target</th><th>Status</th><th>Results</th><th class="num">Duration</th></tr></thead>
+        <tbody>
+        {% for run in recent_runs %}
+          <tr>
+            <td class="nowrap"><a href="{{ url_for('dashboard.run_detail', run_id=run.id) }}">#{{ run.id }}</a></td>
+            <td>
+              <div class="cell-title">{{ run.target_name }}</div>
+              <div class="cell-sub">{{ run_target_label(run) }} &middot; {{ run.environment_name or "no environment" }} &middot; {{ run.started_at | dt }}</div>
+            </td>
+            <td>{{ status_badge(run.status) }}</td>
+            <td>{{ ratio_bar(run.passed, run.failed, run.errors, run.total) }}{{ run_counts(run) }}</td>
+            <td class="num">{{ run.duration_ms | ms }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      {{ empty_state("history", "No runs yet", "Run a suite to see results here. The demo suites below run against the bundled mock API.") }}
+    {% endif %}
+  </section>
+
+  <div class="stack">
+    <section class="card" aria-labelledby="quick-run-title">
+      <div class="card-header">
+        <div>
+          <h2 id="quick-run-title">Quick run</h2>
+          <p class="muted small">Runs a suite with its default environment.</p>
+        </div>
+      </div>
+      {% if suites %}
+      <div class="card-body flush">
+        <table class="table table-compact">
+          <tbody>
+          {% for suite in suites %}
+            <tr>
+              <td>
+                <a class="cell-title" href="{{ url_for('dashboard.suite_detail', suite_id=suite.id) }}">{{ suite.name }}</a>
+                <div class="cell-sub">{{ suite.links | length }} test{{ '' if suite.links | length == 1 else 's' }}{% if suite.environment %} &middot; {{ suite.environment.name }}{% endif %}</div>
+              </td>
+              <td class="actions">
+                <form method="post" action="{{ url_for('dashboard.start_run') }}" data-loading="Running…">
+                  {{ csrf_field() }}
+                  <input type="hidden" name="target" value="suite">
+                  <input type="hidden" name="suite_id" value="{{ suite.id }}">
+                  <button class="btn btn-sm btn-primary" type="submit"{% if not suite.links %} disabled title="This suite has no test cases"{% endif %}>{{ icon("play") }} <span class="btn-text">Run</span></button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+        {{ empty_state("suites", "No suites", "Group test cases into a suite to run them together.", url_for('dashboard.suite_new'), "New suite") }}
+      {% endif %}
+    </section>
+
+    <section class="card" aria-labelledby="policy-title">
+      <div class="card-header"><h2 id="policy-title">{{ icon("shield") }} Outbound request policy</h2></div>
+      <div class="card-body">
+        <dl class="kv">
+          <dt>Allowlist</dt>
+          <dd>
+            {% if policy.allowed_hosts %}
+              {% for host in policy.allowed_hosts %}<code>{{ host }}</code> {% endfor %}
+            {% else %}<span class="muted">Empty &mdash; no external hosts</span>{% endif %}
+          </dd>
+          <dt>Local exception</dt>
+          <dd>{% if mock_url %}<code>{{ policy.mock_api_exception }}</code>{% else %}<span class="muted">Mock API disabled</span>{% endif %}</dd>
+          <dt>Always blocked</dt>
+          <dd>Loopback, private, link-local and cloud metadata addresses (checked on every redirect and at connect time)</dd>
+          <dt>Limits</dt>
+          <dd>{{ limits.max_timeout_seconds | int }} s timeout &middot; {{ (limits.max_response_bytes / 1024) | round | int }} KiB response &middot; {{ limits.max_redirects }} redirects</dd>
+        </dl>
+        {% if missing_secrets %}
+        <div class="callout warning mt-2 small">
+          <strong>Secrets not configured:</strong>
+          {% for item in missing_secrets %}<div>{{ item }}</div>{% endfor %}
+          <div class="mt-1">Tests that use them will report an error. Set the referenced <code>APITF_SECRET_*</code> variables in <code>.env</code>.</div>
+        </div>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

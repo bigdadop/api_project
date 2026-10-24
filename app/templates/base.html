@@ -1,0 +1,74 @@
+{% from "_macros.html" import icon %}
+{%- set endpoint = request.endpoint or "" -%}
+{%- macro nav_link(target, label, icon_name, active) -%}
+<a href="{{ url_for(target) }}" class="{{ 'active' if active }}"{% if active %} aria-current="page"{% endif %}>{{ icon(icon_name) }}<span>{{ label }}</span></a>
+{%- endmacro -%}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Dashboard{% endblock %} &middot; API Testing Framework</title>
+  <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="app">
+  <aside class="sidebar">
+    <a class="brand" href="{{ url_for('dashboard.overview') }}">
+      <img class="brand-mark" src="{{ url_for('static', filename='img/favicon.svg') }}" alt="">
+      <span class="brand-name">API Testing<small>Framework v{{ app_version }}</small></span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      {{ nav_link("dashboard.overview", "Overview", "overview", endpoint == "dashboard.overview") }}
+      <div class="nav-section">Build</div>
+      {{ nav_link("dashboard.test_case_list", "Test cases", "tests", endpoint.startswith("dashboard.test_case")) }}
+      {{ nav_link("dashboard.suite_list", "Suites", "suites", endpoint.startswith("dashboard.suite")) }}
+      {{ nav_link("dashboard.environment_list", "Environments", "environments", endpoint.startswith("dashboard.environment")) }}
+      <div class="nav-section">Run</div>
+      {{ nav_link("dashboard.run_page", "Run tests", "play", endpoint == "dashboard.run_page") }}
+      {{ nav_link("dashboard.run_history", "Run history", "history", endpoint in ("dashboard.run_history", "dashboard.run_detail")) }}
+      {{ nav_link("dashboard.reports_page", "Reports", "reports", endpoint == "dashboard.reports_page") }}
+      <div class="nav-section">Reference</div>
+      {{ nav_link("dashboard.api_docs", "API docs", "docs", False) }}
+    </nav>
+    <div class="sidebar-footer">
+      <div><span class="live-dot" aria-hidden="true"></span>Local mode</div>
+      <div>Bound to <span class="mono">{{ config.HOST }}:{{ config.PORT }}</span></div>
+      <div>No authentication &mdash; keep it local</div>
+    </div>
+  </aside>
+  <div class="main">
+    <main id="main" class="content">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="flash-list" aria-live="polite">
+          {% for category, message in messages %}
+          {% set kind = category if category in ("success", "error", "warning", "info") else "info" %}
+          <div class="alert alert-{{ kind }}" role="{{ 'alert' if kind == 'error' else 'status' }}">
+            {{ icon({"success": "check", "error": "alert", "warning": "alert"}.get(kind, "info")) }}
+            <div class="alert-body">{{ message }}</div>
+            <button type="button" class="alert-close hidden" data-js-only data-dismiss aria-label="Dismiss">&times;</button>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      {% endwith %}
+      {% if self.heading() | trim %}
+      <div class="page-header">
+        <div>
+          {% block breadcrumb %}{% endblock %}
+          <h1>{% block heading %}{% endblock %}</h1>
+          {% block subtitle %}{% endblock %}
+        </div>
+        <div class="page-actions">{% block actions %}{% endblock %}</div>
+      </div>
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+</body>
+</html>

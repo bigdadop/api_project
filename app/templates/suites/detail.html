@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, method_badge, status_badge, ratio_bar, run_counts, empty_state, csrf_field %}
+{% block title %}{{ suite.name }}{% endblock %}
+{% block breadcrumb %}<div class="breadcrumb"><a href="{{ url_for('dashboard.suite_list') }}">Suites</a> / #{{ suite.id }}</div>{% endblock %}
+{% block heading %}{{ suite.name }}{% endblock %}
+{% block subtitle %}{% if suite.description %}<p class="subtitle">{{ suite.description }}</p>{% endif %}{% endblock %}
+{% block actions %}
+<a class="btn" href="{{ url_for('dashboard.suite_edit', suite_id=suite.id) }}">{{ icon("edit") }} Edit</a>
+<form method="post" action="{{ url_for('dashboard.suite_delete', suite_id=suite.id) }}" data-confirm="Delete suite '{{ suite.name }}'? Its test cases and run history are kept.">
+  {{ csrf_field() }}
+  <button class="btn btn-danger" type="submit">{{ icon("trash") }} Delete</button>
+</form>
+{% endblock %}
+
+{% block content %}
+<div class="grid grid-main-side">
+  <section class="card">
+    <div class="card-header"><h2>Test cases ({{ suite.links | length }})</h2><span class="muted small">Run in this order</span></div>
+    {% if suite.links %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th class="num">#</th><th>Test case</th><th>Request</th><th>Expects</th></tr></thead>
+        <tbody>
+        {% for link in suite.links %}
+          {% set case = link.test_case %}
+          <tr>
+            <td class="num muted">{{ loop.index }}</td>
+            <td><a class="cell-title" href="{{ url_for('dashboard.test_case_detail', case_id=case.id) }}">{{ case.name }}</a></td>
+            <td>{{ method_badge(case.method) }} <div class="cell-sub mono truncate">{{ case.url }}</div></td>
+            <td class="small nowrap">{% set code = (case.expected or {}).get("status_code") %}{% if code is not none %}status {{ code if code is number else code | join(" / ") }}{% else %}—{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      {{ empty_state("tests", "This suite is empty", "Edit the suite to add test cases.", url_for('dashboard.suite_edit', suite_id=suite.id), "Add test cases") }}
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-header"><h2>{{ icon("play") }} Run suite</h2></div>
+    <div class="card-body">
+      <form method="post" action="{{ url_for('dashboard.start_run') }}" data-loading="Running…">
+        {{ csrf_field() }}
+        <input type="hidden" name="target" value="suite">
+        <input type="hidden" name="suite_id" value="{{ suite.id }}">
+        <div class="field">
+          <label for="environment_id">Environment</label>
+          <select class="select" id="environment_id" name="environment_id">
+            <option value="">{% if suite.environment %}Suite default ({{ suite.environment.name }}){% else %}No environment{% endif %}</option>
+            {% for env in environments %}<option value="{{ env.id }}">{{ env.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <button class="btn btn-primary btn-block mt-2" type="submit"{% if not suite.links %} disabled{% endif %}>{{ icon("play") }} <span class="btn-text">Run {{ suite.links | length }} test{{ '' if suite.links | length == 1 else 's' }}</span></button>
+        <p class="help mt-1">Runs synchronously; the page opens the results when the last test finishes.</p>
+      </form>
+    </div>
+  </section>
+</div>
+
+<section class="card mt-3">
+  <div class="card-header"><h2>Recent runs</h2><a class="btn btn-sm btn-ghost" href="{{ url_for('dashboard.run_history', suite_id=suite.id) }}">All runs of this suite</a></div>
+  {% if runs %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Run</th><th>Status</th><th>Results</th><th>Environment</th><th class="num">Duration</th><th>Started</th></tr></thead>
+      <tbody>
+      {% for run in runs %}
+        <tr>
+          <td><a href="{{ url_for('dashboard.run_detail', run_id=run.id) }}">#{{ run.id }}</a></td>
+          <td>{{ status_badge(run.status) }}</td>
+          <td>{{ ratio_bar(run.passed, run.failed, run.errors, run.total) }}{{ run_counts(run) }}</td>
+          <td>{{ run.environment_name or "—" }}</td>
+          <td class="num">{{ run.duration_ms | ms }}</td>
+          <td class="small muted nowrap">{{ run.started_at | dt }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    {{ empty_state("history", "Not run yet", "Run the suite to record its first results.") }}
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, field_error, csrf_field %}
+{% set editing = environment is not none %}
+{% block title %}{{ "Edit environment" if editing else "New environment" }}{% endblock %}
+{% block breadcrumb %}<div class="breadcrumb"><a href="{{ url_for('dashboard.environment_list') }}">Environments</a>{% if editing %} / {{ environment.name }}{% endif %}</div>{% endblock %}
+{% block heading %}{{ "Edit environment" if editing else "New environment" }}{% endblock %}
+
+{% block content %}
+{% if errors %}
+<div class="alert alert-error mb-2" role="alert">
+  {{ icon("alert") }}
+  <div class="alert-body"><strong>The environment was not saved.</strong> {{ errors.get("__all__", "Please fix the highlighted fields.") }}</div>
+</div>
+{% endif %}
+
+<form method="post" novalidate>
+  {{ csrf_field() }}
+  <div class="grid grid-main-side">
+    <section class="card">
+      <div class="card-body form-grid">
+        <div class="field full{% if errors.get('name') %} has-error{% endif %}">
+          <label for="name">Name</label>
+          <input class="input" id="name" name="name" value="{{ values.get('name', '') }}" maxlength="100" required placeholder="e.g. Staging">
+          {{ field_error(errors, "name") }}
+        </div>
+        <div class="field full{% if errors.get('base_url') %} has-error{% endif %}">
+          <label for="base_url">Base URL <span class="label-hint">(available as {{ "{{" }}base_url{{ "}}" }})</span></label>
+          <input class="input code" id="base_url" name="base_url" value="{{ values.get('base_url', '') }}" maxlength="2048" spellcheck="false" placeholder="https://staging.example.com/api">
+          <div class="help">The host must also be listed in <code>APITF_ALLOWED_TARGET_HOSTS</code>, or requests are blocked.</div>
+          {{ field_error(errors, "base_url") }}
+        </div>
+        <div class="field full{% if errors.get('description') %} has-error{% endif %}">
+          <label for="description">Description <span class="label-hint">(optional)</span></label>
+          <textarea class="textarea" id="description" name="description" rows="2" maxlength="2000">{{ values.get('description', '') }}</textarea>
+          {{ field_error(errors, "description") }}
+        </div>
+        <div class="field full{% if errors.get('variables') %} has-error{% endif %}">
+          <label for="variables">Variables <span class="label-hint">(one per line: name=value; not secret)</span></label>
+          <textarea class="textarea code" id="variables" name="variables" rows="4" spellcheck="false" placeholder="product_id=1&#10;category=electronics">{{ values.get('variables', '') }}</textarea>
+          {{ field_error(errors, "variables") }}
+        </div>
+        <div class="field full{% if errors.get('secret_refs') %} has-error{% endif %}">
+          <label for="secret_refs">Secret references <span class="label-hint">(one per line: name=APITF_SECRET_NAME)</span></label>
+          <textarea class="textarea code" id="secret_refs" name="secret_refs" rows="3" spellcheck="false" placeholder="api_token=APITF_SECRET_STAGING_TOKEN">{{ values.get('secret_refs', '') }}</textarea>
+          <div class="help">Enter the <strong>name</strong> of the variable, never the secret itself. Put the value in <code>.env</code>, e.g. <code>APITF_SECRET_STAGING_TOKEN=...</code>, then restart the app.</div>
+          {{ field_error(errors, "secret_refs") }}
+        </div>
+      </div>
+      <div class="card-footer">
+        <div class="form-actions mt-0">
+          <a class="btn" href="{{ url_for('dashboard.environment_list') }}">Cancel</a>
+          <button class="btn btn-primary" type="submit">{{ icon("check") }} {{ "Save changes" if editing else "Create environment" }}</button>
+        </div>
+      </div>
+    </section>
+    <aside class="card">
+      <div class="card-header"><h2>{{ icon("info") }} How variables work</h2></div>
+      <div class="card-body small">
+        <p>Test definitions reference values with <code>{{ "{{" }}name{{ "}}" }}</code> in the URL, headers, query parameters and body.</p>
+        <p>Substitution is a single, literal text replacement: no expressions are evaluated and substituted values are never expanded again.</p>
+        <p class="mb-0">Secret values are scrubbed (including URL-encoded forms) from stored results, reports and logs.</p>
+      </div>
+    </aside>
+  </div>
+</form>
+{% endblock %}

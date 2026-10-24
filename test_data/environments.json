@@ -1,0 +1,31 @@
+{
+  "environments": [
+    {
+      "name": "Local Mock API",
+      "description": "The deterministic mock API bundled with this app. Its base URL follows APITF_PORT automatically.",
+      "base_url": "${MOCK_API_BASE_URL}",
+      "variables": {
+        "product_id": "1",
+        "missing_product_id": "9999",
+        "category": "electronics"
+      },
+      "secret_refs": {
+        "api_token": "APITF_SECRET_MOCK_TOKEN",
+        "mock_password": "APITF_SECRET_MOCK_PASSWORD"
+      }
+    },
+    {
+      "name": "Staging (example, not allowlisted)",
+      "description": "Example of a remote environment. Runs are blocked until staging.example.com is added to APITF_ALLOWED_TARGET_HOSTS, and its token secret is intentionally not configured.",
+      "base_url": "https://staging.example.com/api",
+      "variables": {
+        "product_id": "1",
+        "missing_product_id": "9999",
+        "category": "electronics"
+      },
+      "secret_refs": {
+        "api_token": "APITF_SECRET_STAGING_TOKEN"
+      }
+    }
+  ]
+}

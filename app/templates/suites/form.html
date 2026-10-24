@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, method_badge, field_error, csrf_field %}
+{% set editing = suite is not none %}
+{% block title %}{{ "Edit suite" if editing else "New suite" }}{% endblock %}
+{% block breadcrumb %}<div class="breadcrumb"><a href="{{ url_for('dashboard.suite_list') }}">Suites</a>{% if editing %} / <a href="{{ url_for('dashboard.suite_detail', suite_id=suite.id) }}">{{ suite.name }}</a>{% endif %}</div>{% endblock %}
+{% block heading %}{{ "Edit suite" if editing else "New suite" }}{% endblock %}
+
+{% block content %}
+{% if errors %}
+<div class="alert alert-error mb-2" role="alert">
+  {{ icon("alert") }}
+  <div class="alert-body"><strong>The suite was not saved.</strong> {{ errors.get("__all__", "Please fix the highlighted fields.") }}</div>
+</div>
+{% endif %}
+
+<form method="post" novalidate>
+  {{ csrf_field() }}
+  <section class="card form-section">
+    <div class="card-header"><h2>Details</h2></div>
+    <div class="card-body form-grid">
+      <div class="field{% if errors.get('name') %} has-error{% endif %}">
+        <label for="name">Name</label>
+        <input class="input" id="name" name="name" value="{{ values.name }}" maxlength="200" required>
+        {{ field_error(errors, "name") }}
+      </div>
+      <div class="field{% if errors.get('environment_id') %} has-error{% endif %}">
+        <label for="environment_id">Default environment</label>
+        <select class="select" id="environment_id" name="environment_id">
+          <option value="">None (choose when running)</option>
+          {% for env in environments %}<option value="{{ env.id }}"{% if values.environment_id == env.id %} selected{% endif %}>{{ env.name }}</option>{% endfor %}
+        </select>
+        {{ field_error(errors, "environment_id") }}
+      </div>
+      <div class="field full{% if errors.get('description') %} has-error{% endif %}">
+        <label for="description">Description <span class="label-hint">(optional)</span></label>
+        <textarea class="textarea" id="description" name="description" rows="2" maxlength="2000">{{ values.description }}</textarea>
+        {{ field_error(errors, "description") }}
+      </div>
+    </div>
+  </section>
+
+  <section class="card form-section">
+    <div class="card-header">
+      <div>
+        <h2>Test cases</h2>
+        <p class="muted small">Tick the tests to include. Tests run from top to bottom; use the arrows to change the order.</p>
+      </div>
+      <span class="badge badge-neutral badge-plain" id="selected-count">{{ values.test_case_ids | length }} selected</span>
+    </div>
+    {% if cases %}
+    <div class="card-body hidden" data-js-only>
+      <label class="sr-only" for="case-filter">Filter test cases</label>
+      <input class="input" id="case-filter" type="search" placeholder="Filter by name, method or URL">
+    </div>
+    <div class="table-wrap">
+      <table class="table pick-table">
+        <thead><tr><th><span class="sr-only">Include</span></th><th>Test case</th><th>Request</th><th class="actions">Order</th></tr></thead>
+        <tbody id="case-picker">
+        {% for case in cases %}
+          <tr data-search="{{ case.name }} {{ case.method }} {{ case.url }}">
+            <td><input type="checkbox" name="test_case_ids" value="{{ case.id }}" id="case-{{ case.id }}"{% if case.id in selected %} checked{% endif %}></td>
+            <td><label for="case-{{ case.id }}" class="cell-title">{{ case.name }}</label></td>
+            <td>{{ method_badge(case.method) }} <span class="cell-sub mono">{{ case.url | truncate(60) }}</span></td>
+            <td class="actions">
+              <span class="order-buttons hidden" data-js-only>
+                <button type="button" class="btn btn-sm btn-ghost" data-move="up" aria-label="Move {{ case.name }} up">{{ icon("up") }}</button>
+                <button type="button" class="btn btn-sm btn-ghost" data-move="down" aria-label="Move {{ case.name }} down">{{ icon("down") }}</button>
+              </span>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="card-body"><p class="muted mb-0">There are no test cases yet. <a href="{{ url_for('dashboard.test_case_new') }}">Create one</a> first, or save an empty suite now and add tests later.</p></div>
+    {% endif %}
+    {{ field_error(errors, "test_case_ids") }}
+  </section>
+
+  <div class="form-actions">
+    <a class="btn" href="{{ url_for('dashboard.suite_detail', suite_id=suite.id) if editing else url_for('dashboard.suite_list') }}">Cancel</a>
+    <button class="btn btn-primary" type="submit">{{ icon("check") }} {{ "Save changes" if editing else "Create suite" }}</button>
+  </div>
+</form>
+{% endblock %}

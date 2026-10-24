@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, method_badge, status_badge, empty_state, csrf_field %}
+{% block title %}{{ case.name }}{% endblock %}
+{% block breadcrumb %}<div class="breadcrumb"><a href="{{ url_for('dashboard.test_case_list') }}">Test cases</a> / #{{ case.id }}</div>{% endblock %}
+{% block heading %}{{ case.name }}{% endblock %}
+{% block subtitle %}
+<p class="subtitle">{{ method_badge(case.method) }} <span class="mono break">{{ case.url }}</span></p>
+{% if case.tags %}<div class="mt-1">{% for tag in case.tags %}<a class="tag" href="{{ url_for('dashboard.test_case_list', tag=tag) }}">{{ tag }}</a>{% endfor %}</div>{% endif %}
+{% endblock %}
+{% block actions %}
+<a class="btn" href="{{ url_for('dashboard.test_case_edit', case_id=case.id) }}">{{ icon("edit") }} Edit</a>
+<a class="btn" href="{{ url_for('dashboard.test_case_new', copy=case.id) }}">{{ icon("copy") }} Duplicate</a>
+<form method="post" action="{{ url_for('dashboard.test_case_delete', case_id=case.id) }}" data-confirm="Delete test case '{{ case.name }}'? It will be removed from its suites; past results stay in the history.">
+  {{ csrf_field() }}
+  <button class="btn btn-danger" type="submit">{{ icon("trash") }} Delete</button>
+</form>
+{% endblock %}
+
+{% block content %}
+{% set expected = case.expected or {} %}
+<div class="grid grid-main-side">
+  <div class="stack">
+    {% if case.description %}<p class="muted mb-0">{{ case.description }}</p>{% endif %}
+    <section class="card">
+      <div class="card-header"><h2>Request</h2></div>
+      <div class="card-body">
+        <dl class="kv">
+          <dt>Method</dt><dd>{{ method_badge(case.method) }}</dd>
+          <dt>URL</dt><dd class="mono">{{ case.url }}</dd>
+          <dt>Timeout</dt><dd>{{ "%g" | format(case.timeout_seconds) }} s</dd>
+          <dt>Redirects</dt><dd>{{ "Followed (each hop re-validated)" if case.follow_redirects else "Not followed" }}</dd>
+        </dl>
+        {% if case.headers %}<div class="subhead">Headers</div><pre class="code short">{% for name, value in case.headers.items() %}{{ name }}: {{ value }}
+{% endfor %}</pre>{% endif %}
+        {% if case.query_params %}<div class="subhead">Query parameters</div><pre class="code short">{{ case.query_params | pretty }}</pre>{% endif %}
+        {% if case.body is not none %}<div class="subhead">Body</div><pre class="code">{{ case.body if case.body is string else case.body | pretty }}</pre>{% endif %}
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header"><h2>Expectations</h2><span class="muted small">All must pass</span></div>
+      <div class="card-body">
+        <dl class="kv">
+          {% if expected.status_code is defined %}<dt>Status code</dt><dd>{{ expected.status_code if expected.status_code is number else expected.status_code | join(" or ") }}</dd>{% endif %}
+          {% if expected.response_time_ms is defined %}<dt>Response time</dt><dd>&le; {{ "%g" | format(expected.response_time_ms) }} ms</dd>{% endif %}
+        </dl>
+        {% if expected.headers %}<div class="subhead">Response headers</div><pre class="code short">{{ expected.headers | pretty }}</pre>{% endif %}
+        {% if expected.body_fields %}<div class="subhead">JSON body fields</div><pre class="code">{{ expected.body_fields | pretty }}</pre>{% endif %}
+        {% if expected.json_schema is defined %}<div class="subhead">JSON Schema</div><pre class="code">{{ expected.json_schema | pretty }}</pre>{% endif %}
+      </div>
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card">
+      <div class="card-header"><h2>{{ icon("play") }} Run this test</h2></div>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('dashboard.start_run') }}" data-loading="Running…">
+          {{ csrf_field() }}
+          <input type="hidden" name="target" value="test_case">
+          <input type="hidden" name="test_case_id" value="{{ case.id }}">
+          <div class="field">
+            <label for="environment_id">Environment</label>
+            <select class="select" id="environment_id" name="environment_id">
+              {% for env in environments %}<option value="{{ env.id }}"{% if loop.first %} selected{% endif %}>{{ env.name }}</option>{% endfor %}
+              <option value="">No environment (absolute URL only)</option>
+            </select>
+          </div>
+          <button class="btn btn-primary btn-block mt-2" type="submit">{{ icon("play") }} <span class="btn-text">Run now</span></button>
+        </form>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-header"><h2>Used in suites</h2></div>
+      <div class="card-body">
+        {% if case.suite_links %}
+          {% for link in case.suite_links %}<div><a href="{{ url_for('dashboard.suite_detail', suite_id=link.suite_id) }}">{{ link.suite.name }}</a> <span class="muted small">(position {{ link.position }})</span></div>{% endfor %}
+        {% else %}<p class="muted mb-0">Not part of any suite yet.</p>{% endif %}
+      </div>
+    </section>
+  </div>
+</div>
+
+<section class="card mt-3">
+  <div class="card-header"><h2>Recent results</h2></div>
+  {% if results %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Run</th><th>Status</th><th class="num">HTTP</th><th class="num">Time</th><th>Summary</th><th>When</th></tr></thead>
+      <tbody>
+      {% for result in results %}
+        <tr>
+          <td><a href="{{ url_for('dashboard.run_detail', run_id=result.run_id) }}#result-{{ result.position }}">#{{ result.run_id }}</a></td>
+          <td>{{ status_badge(result.status) }}</td>
+          <td class="num">{{ result.status_code or "-" }}</td>
+          <td class="num">{{ result.response_time_ms | ms }}</td>
+          <td class="small">{{ result.summary | truncate(140) }}</td>
+          <td class="nowrap small muted">{{ result.started_at | dt }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    {{ empty_state("history", "Not run yet", "Run this test to see its results here.") }}
+  {% endif %}
+</section>
+{% endblock %}

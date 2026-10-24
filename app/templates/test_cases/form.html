@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, field_error, csrf_field %}
+{% set editing = case is not none %}
+{% block title %}{{ "Edit test case" if editing else "New test case" }}{% endblock %}
+{% block breadcrumb %}<div class="breadcrumb"><a href="{{ url_for('dashboard.test_case_list') }}">Test cases</a>{% if editing %} / <a href="{{ url_for('dashboard.test_case_detail', case_id=case.id) }}">{{ case.name }}</a>{% endif %}</div>{% endblock %}
+{% block heading %}{{ "Edit test case" if editing else "New test case" }}{% endblock %}
+{% block subtitle %}<p class="subtitle">Use <code>{{ "{{" }}variable{{ "}}" }}</code> placeholders for values that come from the selected environment, such as <code>{{ "{{" }}base_url{{ "}}" }}</code> or a secret token.</p>{% endblock %}
+
+{% macro textarea(name, label, hint="", rows=4, json_kind=None, placeholder="", tall=False) -%}
+<div class="field full{% if errors.get(name) %} has-error{% endif %}">
+  <div class="field-tools">
+    <label for="{{ name }}">{{ label }} {% if hint %}<span class="label-hint">{{ hint }}</span>{% endif %}</label>
+    {% if json_kind %}<button type="button" class="btn btn-sm btn-ghost hidden" data-js-only data-format="{{ name }}">Format JSON</button>{% endif %}
+  </div>
+  <textarea class="textarea code{% if tall %} tall{% endif %}" id="{{ name }}" name="{{ name }}" rows="{{ rows }}" spellcheck="false"
+            {% if json_kind %}data-json="{{ json_kind }}" aria-describedby="{{ name }}-status"{% endif %}
+            placeholder="{{ placeholder }}">{{ values.get(name, "") }}</textarea>
+  {% if json_kind %}<div class="json-status" id="{{ name }}-status" aria-live="polite"></div>{% endif %}
+  {{ field_error(errors, name) }}
+</div>
+{%- endmacro %}
+
+{% block content %}
+{% if errors %}
+<div class="alert alert-error mb-2" role="alert">
+  {{ icon("alert") }}
+  <div class="alert-body">
+    <strong>The test case was not saved.</strong> Please fix the highlighted fields.
+    {% if errors.get("__all__") or errors.get("expected") %}
+    <ul>
+      {% if errors.get("__all__") %}<li>{{ errors["__all__"] }}</li>{% endif %}
+      {% if errors.get("expected") %}<li>Expectations: {{ errors["expected"] }}</li>{% endif %}
+    </ul>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+<form method="post" novalidate>
+  {{ csrf_field() }}
+  <div class="grid grid-main-side">
+    <div class="stack">
+      <section class="card form-section" aria-labelledby="request-title">
+        <div class="card-header"><h2 id="request-title">Request</h2></div>
+        <div class="card-body form-grid">
+          <div class="field full{% if errors.get('name') %} has-error{% endif %}">
+            <label for="name">Name</label>
+            <input class="input" id="name" name="name" value="{{ values.get('name', '') }}" maxlength="200" required placeholder="e.g. Get a product by id">
+            {{ field_error(errors, "name") }}
+          </div>
+          <div class="field full{% if errors.get('description') %} has-error{% endif %}">
+            <label for="description">Description <span class="label-hint">(optional)</span></label>
+            <textarea class="textarea" id="description" name="description" rows="2" maxlength="2000">{{ values.get('description', '') }}</textarea>
+            {{ field_error(errors, "description") }}
+          </div>
+          <div class="field full{% if errors.get('url') or errors.get('method') %} has-error{% endif %}">
+            <label for="url">Method and URL</label>
+            <div class="method-url">
+              <select class="select" id="method" name="method" aria-label="HTTP method">
+                {% for method in methods %}<option value="{{ method }}"{% if values.get('method', 'GET') == method %} selected{% endif %}>{{ method }}</option>{% endfor %}
+              </select>
+              <input class="input code" id="url" name="url" value="{{ values.get('url', '') }}" maxlength="2048" spellcheck="false" placeholder="{{ '{{' }}base_url{{ '}}' }}/products/1">
+            </div>
+            <div class="help">Absolute <code>http(s)://</code> URL or a template starting with a variable. Credentials in URLs are rejected; use a header with a secret instead.</div>
+            {{ field_error(errors, "method") }}{{ field_error(errors, "url") }}
+          </div>
+          {{ textarea("headers", "Headers", "(one per line: Name: value)", 3, placeholder="Accept: application/json\nAuthorization: Bearer {{api_token}}") }}
+          {{ textarea("query_params", "Query parameters", "(one per line: name=value)", 3, placeholder="category={{category}}\nlimit=10") }}
+          <div class="field full{% if errors.get('body') %} has-error{% endif %}">
+            <span class="label">Body</span>
+            {% set body_mode = values.get('body_mode', 'none') %}
+            <div class="radio-row" role="radiogroup" aria-label="Body type">
+              <label><input type="radio" name="body_mode" value="none"{% if body_mode == 'none' %} checked{% endif %}> No body</label>
+              <label><input type="radio" name="body_mode" value="json"{% if body_mode == 'json' %} checked{% endif %}> JSON</label>
+              <label><input type="radio" name="body_mode" value="text"{% if body_mode == 'text' %} checked{% endif %}> Raw text</label>
+            </div>
+            <div id="body-field">
+              <textarea class="textarea code" id="body" name="body" rows="5" spellcheck="false" aria-describedby="body-status"
+                        placeholder='{"name": "Desk Lamp", "price": 24.5}'>{{ values.get('body', '') }}</textarea>
+              <div class="json-status" id="body-status" aria-live="polite"></div>
+              <div class="help">JSON is sent as <code>application/json</code>. Raw text is sent as-is (useful for deliberately malformed payloads). String values may contain placeholders.</div>
+            </div>
+            {{ field_error(errors, "body") }}
+          </div>
+          <div class="field{% if errors.get('timeout_seconds') %} has-error{% endif %}">
+            <label for="timeout_seconds">Timeout <span class="label-hint">(seconds, max {{ config.MAX_TIMEOUT_SECONDS | int }})</span></label>
+            <input class="input" id="timeout_seconds" name="timeout_seconds" type="number" min="0.1" step="0.1" max="{{ config.MAX_TIMEOUT_SECONDS }}" value="{{ values.get('timeout_seconds', '') }}" placeholder="{{ config.DEFAULT_TIMEOUT_SECONDS | int }}">
+            {{ field_error(errors, "timeout_seconds") }}
+          </div>
+          <div class="field{% if errors.get('tags') %} has-error{% endif %}">
+            <label for="tags">Tags <span class="label-hint">(comma separated)</span></label>
+            <input class="input" id="tags" name="tags" value="{{ values.get('tags', '') }}" placeholder="smoke, negative">
+            {{ field_error(errors, "tags") }}
+          </div>
+          <div class="field full">
+            <label class="checkbox"><input type="checkbox" name="follow_redirects"{% if values.get('follow_redirects') == 'on' %} checked{% endif %}>
+              <span>Follow redirects <span class="label-hint">(up to {{ config.MAX_REDIRECTS }}; every hop is re-checked by the security policy)</span></span></label>
+          </div>
+        </div>
+      </section>
+
+      <section class="card form-section" aria-labelledby="expect-title">
+        <div class="card-header">
+          <div>
+            <h2 id="expect-title">Expectations</h2>
+            <p class="muted small">The test passes only if every configured check passes. Configure at least one.</p>
+          </div>
+        </div>
+        <div class="card-body form-grid">
+          <div class="field{% if errors.get('expected_status_code') %} has-error{% endif %}">
+            <label for="expected_status_code">Status code</label>
+            <input class="input" id="expected_status_code" name="expected_status_code" value="{{ values.get('expected_status_code', '') }}" placeholder="200 or 200, 201">
+            {{ field_error(errors, "expected_status_code") }}
+          </div>
+          <div class="field{% if errors.get('expected_response_time_ms') %} has-error{% endif %}">
+            <label for="expected_response_time_ms">Max response time <span class="label-hint">(ms)</span></label>
+            <input class="input" id="expected_response_time_ms" name="expected_response_time_ms" type="number" min="1" step="1" value="{{ values.get('expected_response_time_ms', '') }}" placeholder="1000">
+            {{ field_error(errors, "expected_response_time_ms") }}
+          </div>
+          {{ textarea("expected_headers", "Response headers", "(JSON object)", 3, "object", '{"Content-Type": {"contains": "json"}, "X-Request-Id": {"exists": true}}') }}
+          {{ textarea("expected_body_fields", "JSON body fields", "(JSON object: path → value or matcher)", 5, "object", '{"id": 1, "items[0].price": {"gt": 0}, "error": {"exists": false}}') }}
+          {{ textarea("expected_json_schema", "JSON Schema", "(optional, draft 2020-12)", 6, "schema", '{"type": "object", "required": ["id"]}', tall=False) }}
+        </div>
+      </section>
+
+      <div class="form-actions">
+        <a class="btn" href="{{ url_for('dashboard.test_case_detail', case_id=case.id) if editing else url_for('dashboard.test_case_list') }}">Cancel</a>
+        <button class="btn btn-primary" type="submit">{{ icon("check") }} {{ "Save changes" if editing else "Create test case" }}</button>
+      </div>
+    </div>
+
+    <aside class="card" aria-labelledby="help-title">
+      <div class="card-header"><h2 id="help-title">{{ icon("info") }} Reference</h2></div>
+      <div class="card-body small">
+        <h3>Placeholders</h3>
+        <p class="muted">Resolved from the environment chosen at run time: <code>{{ "{{" }}base_url{{ "}}" }}</code>, its variables, and its secrets (read from <code>APITF_SECRET_*</code>, redacted in all output). Unknown variables fail the test before any request is sent.</p>
+        <h3 class="mt-2">Body field paths</h3>
+        <p class="muted"><code>id</code>, <code>data.user.name</code>, <code>items[0].price</code>, <code>items[-1]</code>, <code>$.id</code></p>
+        <h3 class="mt-2">Matchers</h3>
+        <p class="muted">Use a plain value for an exact match, or an object of operators (all must pass):</p>
+        <table class="table table-compact">
+          <tbody>
+            <tr><td><code>exists</code></td><td>true / false (absent)</td></tr>
+            <tr><td><code>equals</code>, <code>not_equals</code></td><td>deep JSON equality</td></tr>
+            <tr><td><code>type</code></td><td>string, number, integer, boolean, null, object, array</td></tr>
+            <tr><td><code>contains</code></td><td>substring, array item or object key</td></tr>
+            <tr><td><code>matches</code></td><td>regular expression</td></tr>
+            <tr><td><code>gt</code> <code>gte</code> <code>lt</code> <code>lte</code></td><td>numeric comparison</td></tr>
+            <tr><td><code>length</code></td><td>length of string, array or object</td></tr>
+            <tr><td><code>one_of</code></td><td>list of allowed values</td></tr>
+          </tbody>
+        </table>
+        <h3 class="mt-2">Negative tests</h3>
+        <p class="muted mb-0">Expect the error: e.g. status <code>404</code> with <code>{"error.code": "NOT_FOUND"}</code>. A negative test passes when the API correctly rejects the request.</p>
+      </div>
+    </aside>
+  </div>
+</form>
+{% endblock %}

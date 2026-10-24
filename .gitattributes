@@ -1,0 +1,5 @@
+# Keep the vendored Swagger UI bundle out of GitHub language statistics.
+app/static/vendor/** linguist-vendored
+# Shell scripts must keep Unix line endings to run on Linux/macOS and inside the
+# Docker image, also when the repository is checked out on Windows.
+*.sh text eol=lf

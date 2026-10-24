@@ -1,0 +1,64 @@
+{
+  "suite": {
+    "name": "Demo - Safety guardrails",
+    "description": "Requests the framework refuses to complete: SSRF targets, non-allowlisted hosts, redirect loops and oversized responses. Each result is recorded as an error with the reason. Expected result: all errors.",
+    "environment": "Local Mock API"
+  },
+  "test_cases": [
+    {
+      "name": "[Blocked] Redirect to a cloud metadata endpoint",
+      "description": "The mock API answers with a 302 to 169.254.169.254; the redirect hop is re-validated and blocked.",
+      "method": "GET",
+      "url": "{{base_url}}/redirect/metadata",
+      "follow_redirects": true,
+      "tags": ["security"],
+      "expected": {"status_code": 200}
+    },
+    {
+      "name": "[Blocked] Loopback service outside the mock API",
+      "method": "GET",
+      "url": "http://127.0.0.1:22/",
+      "tags": ["security"],
+      "expected": {"status_code": 200}
+    },
+    {
+      "name": "[Blocked] Private network address",
+      "method": "GET",
+      "url": "http://192.168.1.1/admin",
+      "tags": ["security"],
+      "expected": {"status_code": 200}
+    },
+    {
+      "name": "[Blocked] Host not on the allowlist",
+      "description": "Public hosts must be listed in APITF_ALLOWED_TARGET_HOSTS. No request is sent.",
+      "method": "GET",
+      "url": "https://api.github.com/zen",
+      "tags": ["security"],
+      "expected": {"status_code": 200}
+    },
+    {
+      "name": "[Blocked] Framework API through the mock exception",
+      "description": "Path traversal cannot widen the narrow mock API exception to the framework's own API.",
+      "method": "GET",
+      "url": "{{base_url}}/../../api/v1/environments",
+      "tags": ["security"],
+      "expected": {"status_code": 200}
+    },
+    {
+      "name": "[Stopped] Redirect loop hits the redirect limit",
+      "method": "GET",
+      "url": "{{base_url}}/redirect/loop",
+      "follow_redirects": true,
+      "tags": ["security", "redirects"],
+      "expected": {"status_code": 200}
+    },
+    {
+      "name": "[Stopped] Oversized response is rejected",
+      "method": "GET",
+      "url": "{{base_url}}/large",
+      "query_params": {"kb": 2048},
+      "tags": ["security"],
+      "expected": {"status_code": 200}
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+# Docker Compose setup for the Automated API Testing Framework.
+# The same commands work on Linux, macOS and Windows (Docker Desktop):
+#
+#   docker compose up --build            build the image, start the app on http://127.0.0.1:5050/
+#   docker compose run --rm app test     run the automated test suite in a container
+#   docker compose run --rm app help     list every command
+#   docker compose down                  stop the app (add --volumes to delete its data too)
+#
+# See "Run with Docker" in README.md.
+name: api-testing-framework
+
+services:
+  app:
+    build: .
+    image: api-testing-framework
+    init: true # a tiny init process forwards stop signals and cleans up child processes
+    env_file:
+      # Defaults, including the FAKE demo credentials that only the bundled mock API accepts.
+      - path: .env.example
+      # Your settings: the same optional, git-ignored file ./run.sh uses. Overrides the defaults.
+      - path: .env
+        required: false
+    environment:
+      # Fixed inside the container, whatever .env says (a .env written for ./run.sh
+      # may contain 127.0.0.1 or host paths). The image sets the same values; they
+      # are repeated here so that they win over .env.
+      APITF_HOST: 0.0.0.0 # listen on every container interface so Docker can forward the port
+      APITF_ALLOW_NON_LOCAL_BIND: "true"
+      APITF_PORT: ${APITF_PORT:-5050}
+      APITF_DATABASE_URL: sqlite:////data/apitf.sqlite3
+      APITF_REPORTS_DIR: /data/reports
+    ports:
+      # Published on the host's loopback address only: the app has no login, so only
+      # this computer can reach it - the same rule as the default ./run.sh setup.
+      - "127.0.0.1:${APITF_PORT:-5050}:${APITF_PORT:-5050}"
+    volumes:
+      - data:/data # SQLite database and reports; kept across restarts and rebuilds
+    # Hardening: the container can write only to /data and /tmp and cannot gain privileges.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  data:

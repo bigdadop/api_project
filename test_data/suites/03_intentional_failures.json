@@ -1,0 +1,49 @@
+{
+  "suite": {
+    "name": "Demo - Intentional failures",
+    "description": "Tests written with wrong expectations on purpose, to show how failures are reported: expected vs actual for status codes, response time, JSON Schema, body fields and headers. Expected result: all fail.",
+    "environment": "Local Mock API"
+  },
+  "test_cases": [
+    {
+      "name": "[Intentional failure] Expects 200 for a missing product",
+      "method": "GET",
+      "url": "{{base_url}}/products/{{missing_product_id}}",
+      "tags": ["intentional-failure"],
+      "expected": {"status_code": 200, "body_fields": {"name": {"exists": true}}}
+    },
+    {
+      "name": "[Intentional failure] Response slower than the limit",
+      "method": "GET",
+      "url": "{{base_url}}/slow",
+      "query_params": {"delay_ms": 300},
+      "tags": ["intentional-failure"],
+      "expected": {"status_code": 200, "response_time_ms": 100}
+    },
+    {
+      "name": "[Intentional failure] Schema expects price as a string",
+      "method": "GET",
+      "url": "{{base_url}}/products/{{product_id}}",
+      "tags": ["intentional-failure"],
+      "expected": {
+        "status_code": 200,
+        "json_schema": {
+          "type": "object",
+          "required": ["id", "price", "sku"],
+          "properties": {"price": {"type": "string"}}
+        }
+      }
+    },
+    {
+      "name": "[Intentional failure] Wrong body field and header values",
+      "method": "GET",
+      "url": "{{base_url}}/products/{{product_id}}",
+      "tags": ["intentional-failure"],
+      "expected": {
+        "status_code": 200,
+        "headers": {"X-Mock-Version": "2.0"},
+        "body_fields": {"name": "Wireless Mouse", "price": {"lt": 50}}
+      }
+    }
+  ]
+}

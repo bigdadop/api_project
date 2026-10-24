@@ -1,0 +1,30 @@
+# Conda environment for the Automated API Testing Framework.
+#
+# Conda is the only supported environment manager for this project.
+# You normally never call conda yourself: ./run.sh creates this environment
+# on first use and re-syncs it automatically when this file changes.
+# The Docker image installs this same file with micromamba (see Dockerfile);
+# rebuild it after changing this file: docker compose build
+#
+# Manual equivalent:
+#   conda env create -f environment.yml
+#   conda env update -n api-testing-framework -f environment.yml --prune
+name: api-testing-framework
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12
+  # Web application, persistence and dashboard
+  - flask=3.1
+  - flask-sqlalchemy=3.1
+  - sqlalchemy=2.0
+  - waitress=3.0
+  - python-dotenv=1.2
+  # Request execution and validation
+  - requests=2.34
+  - urllib3=2
+  - jsonschema=4.26
+  # Tests and linting of the framework itself
+  - pytest=9.1
+  - ruff=0.16

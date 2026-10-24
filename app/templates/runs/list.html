@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, status_badge, ratio_bar, run_counts, empty_state, pagination, run_target_label %}
+{% block title %}Run history{% endblock %}
+{% block heading %}Run history{% endblock %}
+{% block subtitle %}<p class="subtitle">Every run is stored in SQLite with per-test results, newest first.</p>{% endblock %}
+{% block actions %}<a class="btn btn-primary" href="{{ url_for('dashboard.run_page') }}">{{ icon("play") }} Run tests</a>{% endblock %}
+
+{% block content %}
+<form class="toolbar" method="get" action="{{ url_for('dashboard.run_history') }}">
+  <div class="field">
+    <label for="status">Status</label>
+    <select class="select" id="status" name="status" data-autosubmit>
+      <option value="">Any status</option>
+      {% for status in statuses %}<option value="{{ status }}"{% if filters.status == status %} selected{% endif %}>{{ status | capitalize }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="kind">Type</label>
+    <select class="select" id="kind" name="kind" data-autosubmit>
+      <option value="">Any type</option>
+      {% for kind in kinds %}<option value="{{ kind }}"{% if filters.kind == kind %} selected{% endif %}>{{ {"suite": "Suite", "test_case": "Single test case", "adhoc": "Ad-hoc (API)"}[kind] }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="suite_id">Suite</label>
+    <select class="select" id="suite_id" name="suite_id" data-autosubmit>
+      <option value="">Any suite</option>
+      {% for suite in suites %}<option value="{{ suite.id }}"{% if filters.suite_id == suite.id %} selected{% endif %}>{{ suite.name }}</option>{% endfor %}
+    </select>
+  </div>
+  <button class="btn" type="submit">Filter</button>
+  {% if filtered %}<a class="btn btn-ghost" href="{{ url_for('dashboard.run_history') }}">Clear</a>{% endif %}
+</form>
+
+<div class="card">
+  {% if page.items %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Run</th><th>Target</th><th>Status</th><th>Results</th><th class="num">Duration</th><th>Started</th></tr></thead>
+      <tbody>
+      {% for run in page.items %}
+        <tr>
+          <td class="nowrap"><a href="{{ url_for('dashboard.run_detail', run_id=run.id) }}">#{{ run.id }}</a></td>
+          <td>
+            <div class="cell-title">{{ run.target_name }}</div>
+            <div class="cell-sub">{{ run_target_label(run) }} &middot; {{ run.environment_name or "no environment" }} &middot; via {{ run.trigger }}</div>
+          </td>
+          <td>{{ status_badge(run.status) }}</td>
+          <td>{{ ratio_bar(run.passed, run.failed, run.errors, run.total) }}{{ run_counts(run) }}</td>
+          <td class="num">{{ run.duration_ms | ms }}</td>
+          <td class="small muted nowrap">{{ run.started_at | dt }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pagination(page, "dashboard.run_history", {"status": filters.status or None, "kind": filters.kind or None, "suite_id": filters.suite_id}) }}
+  {% elif filtered %}
+    {{ empty_state("history", "No matching runs", "No runs match these filters.") }}
+  {% else %}
+    {{ empty_state("history", "No runs yet", "Run a suite or a single test case and its results will be recorded here.") }}
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, empty_state, csrf_field %}
+{% block title %}Environments{% endblock %}
+{% block heading %}Environments{% endblock %}
+{% block subtitle %}<p class="subtitle">An environment supplies <code>{{ "{{" }}base_url{{ "}}" }}</code>, plain variables and secret references. The same tests can run against local, staging or production-like targets.</p>{% endblock %}
+{% block actions %}<a class="btn btn-primary" href="{{ url_for('dashboard.environment_new') }}">{{ icon("plus") }} New environment</a>{% endblock %}
+
+{% block content %}
+<div class="callout mb-2 small">
+  <strong>Secrets never live in the database.</strong> An environment stores only the <em>name</em> of a process variable
+  such as <code>APITF_SECRET_MOCK_TOKEN</code>; the value is read from <code>.env</code> at run time and redacted from history, logs and reports.
+</div>
+
+{% if environments %}
+<div class="grid grid-2">
+  {% for env in environments %}
+  {% set status = statuses[env.id] %}
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2>{{ env.name }}</h2>
+        <div class="mono small muted break">{{ env.base_url or "No base URL" }}</div>
+      </div>
+      <div class="row">
+        <a class="btn btn-sm" href="{{ url_for('dashboard.environment_edit', environment_id=env.id) }}">{{ icon("edit") }} Edit</a>
+        <form method="post" action="{{ url_for('dashboard.environment_delete', environment_id=env.id) }}" data-confirm="Delete environment '{{ env.name }}'? Suites using it as their default will have no default environment.">
+          {{ csrf_field() }}
+          <button class="btn btn-sm btn-danger" type="submit" aria-label="Delete {{ env.name }}">{{ icon("trash") }}</button>
+        </form>
+      </div>
+    </div>
+    <div class="card-body">
+      {% if env.description %}<p class="muted small">{{ env.description }}</p>{% endif %}
+      <div class="subhead mt-0">Variables</div>
+      {% if env.variables %}
+      <div class="table-wrap">
+      <table class="table table-compact">
+        <tbody>{% for name, value in env.variables.items() %}<tr><td class="mono break">{{ "{{" }}{{ name }}{{ "}}" }}</td><td class="mono break">{{ value }}</td></tr>{% endfor %}</tbody>
+      </table>
+      </div>
+      {% else %}<p class="muted small mb-0">None</p>{% endif %}
+      <div class="subhead">Secrets</div>
+      {% if env.secret_refs %}
+      <div class="table-wrap">
+      <table class="table table-compact">
+        <tbody>
+        {% for name, ref in env.secret_refs.items() %}
+          <tr>
+            <td class="mono break">{{ "{{" }}{{ name }}{{ "}}" }}</td>
+            <td class="mono small break">{{ ref }}</td>
+            <td class="text-right">{% if status.get(name) %}<span class="badge badge-passed">configured</span>{% else %}<span class="badge badge-error">missing</span>{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}<p class="muted small mb-0">None</p>{% endif %}
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card">
+  {{ empty_state("environments", "No environments yet", "Create an environment with the base URL of an API you are authorized to test.", url_for('dashboard.environment_new'), "New environment") }}
+</div>
+{% endif %}
+{% endblock %}

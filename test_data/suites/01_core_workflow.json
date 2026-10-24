@@ -1,0 +1,188 @@
+{
+  "suite": {
+    "name": "Mock API - Core workflow",
+    "description": "Positive tests covering GET, POST, PUT, PATCH and DELETE, headers, query parameters, secrets, redirects and JSON Schema. Expected result: all pass.",
+    "environment": "Local Mock API"
+  },
+  "test_cases": [
+    {
+      "name": "Health check responds OK",
+      "description": "Smallest possible smoke test: status, timing, content type and one body field.",
+      "method": "GET",
+      "url": "{{base_url}}/health",
+      "tags": ["smoke"],
+      "expected": {
+        "status_code": 200,
+        "response_time_ms": 2000,
+        "headers": {"Content-Type": {"contains": "application/json"}},
+        "body_fields": {"status": "ok"}
+      }
+    },
+    {
+      "name": "List products in a category",
+      "description": "Query parameters come from the environment; checks a response header, array length and a JSON Schema.",
+      "method": "GET",
+      "url": "{{base_url}}/products",
+      "query_params": {"category": "{{category}}", "limit": 2},
+      "tags": ["smoke", "products"],
+      "expected": {
+        "status_code": 200,
+        "headers": {"X-Total-Count": "3"},
+        "body_fields": {
+          "count": 2,
+          "total": 3,
+          "items": {"length": 2},
+          "items[0].category": "electronics"
+        },
+        "json_schema": {
+          "type": "object",
+          "required": ["items", "count", "total"],
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["id", "name", "price", "category"],
+                "properties": {
+                  "id": {"type": "integer"},
+                  "name": {"type": "string"},
+                  "price": {"type": "number", "exclusiveMinimum": 0},
+                  "category": {"type": "string"}
+                }
+              }
+            },
+            "count": {"type": "integer"},
+            "total": {"type": "integer"}
+          }
+        }
+      }
+    },
+    {
+      "name": "Get a product by id",
+      "description": "Path built from {{base_url}} and {{product_id}}.",
+      "method": "GET",
+      "url": "{{base_url}}/products/{{product_id}}",
+      "headers": {"Accept": "application/json"},
+      "tags": ["smoke", "products"],
+      "expected": {
+        "status_code": 200,
+        "response_time_ms": 1000,
+        "body_fields": {
+          "id": 1,
+          "name": "Mechanical Keyboard",
+          "price": {"type": "number", "gt": 0},
+          "in_stock": true
+        },
+        "json_schema": {
+          "type": "object",
+          "required": ["id", "name", "price", "currency", "category", "in_stock"],
+          "properties": {
+            "id": {"type": "integer"},
+            "price": {"type": "number"},
+            "currency": {"type": "string", "pattern": "^[A-Z]{3}$"},
+            "in_stock": {"type": "boolean"}
+          }
+        }
+      }
+    },
+    {
+      "name": "Create a product",
+      "method": "POST",
+      "url": "{{base_url}}/products",
+      "body": {"name": "Desk Lamp", "price": 24.5, "category": "furniture"},
+      "tags": ["products", "write"],
+      "expected": {
+        "status_code": 201,
+        "headers": {"Location": {"matches": "/mock/api/products/\\d+$"}},
+        "body_fields": {"id": 101, "name": "Desk Lamp", "category": "furniture", "created": true}
+      }
+    },
+    {
+      "name": "Replace a product",
+      "method": "PUT",
+      "url": "{{base_url}}/products/2",
+      "body": {"name": "Studio Headphones", "price": 179.0, "category": "electronics", "in_stock": false},
+      "tags": ["products", "write"],
+      "expected": {
+        "status_code": 200,
+        "body_fields": {"id": 2, "name": "Studio Headphones", "in_stock": false, "updated": true}
+      }
+    },
+    {
+      "name": "Partially update a product",
+      "method": "PATCH",
+      "url": "{{base_url}}/products/3",
+      "body": {"price": 299.99},
+      "tags": ["products", "write"],
+      "expected": {
+        "status_code": 200,
+        "body_fields": {"id": 3, "name": "Standing Desk", "price": 299.99}
+      }
+    },
+    {
+      "name": "Delete a product",
+      "method": "DELETE",
+      "url": "{{base_url}}/products/4",
+      "tags": ["products", "write"],
+      "expected": {"status_code": 204, "response_time_ms": 1000}
+    },
+    {
+      "name": "Read profile with a bearer token from secrets",
+      "description": "The token comes from the APITF_SECRET_MOCK_TOKEN secret and is redacted in history and reports.",
+      "method": "GET",
+      "url": "{{base_url}}/secure/profile",
+      "headers": {"Authorization": "Bearer {{api_token}}"},
+      "tags": ["smoke", "auth"],
+      "expected": {
+        "status_code": 200,
+        "body_fields": {"username": "demo", "roles": {"contains": "tester"}}
+      }
+    },
+    {
+      "name": "Log in with a password from secrets",
+      "description": "The password is a secret; the returned access token and session cookie are redacted in reports.",
+      "method": "POST",
+      "url": "{{base_url}}/auth/login",
+      "body": {"username": "demo", "password": "{{mock_password}}"},
+      "tags": ["auth"],
+      "expected": {
+        "status_code": 200,
+        "headers": {"Set-Cookie": {"exists": true}},
+        "body_fields": {
+          "token_type": "Bearer",
+          "access_token": {"type": "string"},
+          "expires_in": {"gte": 60}
+        }
+      }
+    },
+    {
+      "name": "Follow a redirect to the product",
+      "description": "Redirects are only followed when enabled; every hop is re-checked by the security policy.",
+      "method": "GET",
+      "url": "{{base_url}}/redirect/internal",
+      "follow_redirects": true,
+      "tags": ["redirects"],
+      "expected": {"status_code": 200, "body_fields": {"id": 1}}
+    },
+    {
+      "name": "Echo sends query, headers and JSON body",
+      "description": "The echo endpoint returns the Authorization header it received; reports show it redacted.",
+      "method": "POST",
+      "url": "{{base_url}}/echo",
+      "headers": {"X-Request-Source": "api-testing-framework", "Authorization": "Bearer {{api_token}}"},
+      "query_params": {"debug": true, "tags": ["alpha", "beta"]},
+      "body": {"message": "hello", "count": 3},
+      "tags": ["smoke"],
+      "expected": {
+        "status_code": 200,
+        "body_fields": {
+          "method": "POST",
+          "query.debug": "true",
+          "query.tags": ["alpha", "beta"],
+          "headers.X-Request-Source": "api-testing-framework",
+          "json": {"equals": {"message": "hello", "count": 3}}
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>API docs &middot; API Testing Framework</title>
+  <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/swagger-ui/swagger-ui.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/api-docs.css') }}">
+  <script src="{{ url_for('static', filename='vendor/swagger-ui/swagger-ui-bundle.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/api-docs.js') }}" defer></script>
+</head>
+<body>
+  <header class="docs-bar">
+    <a class="brand" href="{{ url_for('dashboard.overview') }}"><img src="{{ url_for('static', filename='img/favicon.svg') }}" alt=""> API Testing Framework</a>
+    <span class="spacer"></span>
+    <a href="{{ url_for('api.openapi_document') }}">OpenAPI JSON</a>
+    <a href="{{ url_for('api.health') }}">Health</a>
+    <a href="{{ url_for('dashboard.overview') }}">&larr; Back to dashboard</a>
+  </header>
+  <p class="docs-note">Interactive reference for the REST API, rendered by a locally served copy of Swagger UI. "Try it out" sends real requests to this local server.</p>
+  <div id="swagger-ui" data-spec-url="{{ url_for('api.openapi_document') }}"></div>
+  <div id="docs-fallback" class="docs-fallback hidden">
+    <strong>Swagger UI could not be loaded.</strong>
+    The OpenAPI document is still available at <a href="{{ url_for('api.openapi_document') }}">{{ url_for('api.openapi_document') }}</a>.
+  </div>
+  <noscript><div class="docs-fallback">JavaScript is disabled. Read the raw OpenAPI document at <a href="{{ url_for('api.openapi_document') }}">{{ url_for('api.openapi_document') }}</a>.</div></noscript>
+</body>
+</html>

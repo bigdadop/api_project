@@ -1,0 +1,147 @@
+<!doctype html>
+{#- Self-contained HTML report: inline CSS only, no scripts, no external assets.
+    All values were redacted before they were stored, and Jinja escapes everything. -#}
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run #{{ run.id }} &middot; {{ run.target_name }} &middot; {{ run.status | upper }}</title>
+<style>
+  :root { --text:#0f172a; --muted:#5b6b80; --border:#e2e8f0; --bg:#f4f6fb; --surface:#fff; --pass:#15803d; --pass-bg:#dcfce7; --fail:#b91c1c; --fail-bg:#fee2e2; --err:#a16207; --err-bg:#fef3c7; --code:#0f172a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 28px 20px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 28px 0 10px; } h3 { font-size: 14px; margin: 0; }
+  .muted { color: var(--muted); } .mono, code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+  .passed { color: var(--pass); background: var(--pass-bg); } .failed { color: var(--fail); background: var(--fail-bg); }
+  .error, .running { color: var(--err); background: var(--err-bg); }
+  .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 16px; }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; }
+  .tile .label { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 700; }
+  .tile .value { font-size: 20px; font-weight: 700; }
+  .bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--border); margin-top: 14px; }
+  .bar span { display: block; height: 100%; } .bar .p { background: var(--pass); } .bar .f { background: var(--fail); } .bar .e { background: #d97706; }
+  table { width: 100%; border-collapse: collapse; background: var(--surface); }
+  th, td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid var(--border); }
+  th { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); background: #f8fafc; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; margin-top: 12px; overflow: hidden; }
+  .card > .head { padding: 10px 14px; border-bottom: 1px solid var(--border); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .card > .body { padding: 12px 14px; }
+  .card.r-passed { border-left: 4px solid var(--pass); } .card.r-failed { border-left: 4px solid var(--fail); } .card.r-error { border-left: 4px solid #d97706; }
+  .ok { color: var(--pass); font-weight: 700; } .no { color: var(--fail); font-weight: 700; }
+  .value-cell { max-width: 300px; overflow-wrap: anywhere; }
+  pre { background: var(--code); color: #e2e8f0; padding: 10px 12px; border-radius: 6px; overflow: auto; max-height: 360px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 0; }
+  details { margin-top: 10px; } summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+  footer { margin-top: 32px; color: var(--muted); font-size: 12px; }
+  @media print { body { background: #fff; } details { display: block; } pre { max-height: none; } }
+</style>
+</head>
+<body>
+<main>
+  <p class="muted" style="margin:0 0 6px">API Testing Framework &middot; Run report</p>
+  <h1>Run #{{ run.id }}: {{ run.target_name }} <span class="badge {{ run.status }}">{{ run.status }}</span></h1>
+  <div class="muted">
+    {{ {"suite": "Suite", "test_case": "Single test case", "adhoc": "Ad-hoc test"}.get(run.kind, run.kind) }}
+    &middot; environment: {{ run.environment_name or "none" }} &middot; triggered via {{ run.trigger }}
+  </div>
+
+  {% set total = run.total or 0 %}
+  <div class="summary">
+    <div class="tile"><div class="label">Passed</div><div class="value" style="color:var(--pass)">{{ run.passed }} / {{ total }}</div></div>
+    <div class="tile"><div class="label">Failed</div><div class="value" style="color:var(--fail)">{{ run.failed }}</div></div>
+    <div class="tile"><div class="label">Errors</div><div class="value" style="color:#a16207">{{ run.errors }}</div></div>
+    <div class="tile"><div class="label">Duration</div><div class="value">{{ run.duration_ms | ms }}</div></div>
+    <div class="tile"><div class="label">Started</div><div class="mono">{{ run.started_at | dt }}</div></div>
+    <div class="tile"><div class="label">Finished</div><div class="mono">{{ run.finished_at | dt }}</div></div>
+  </div>
+  {% if total %}
+  <div class="bar" role="img" aria-label="{{ run.passed }} passed, {{ run.failed }} failed, {{ run.errors }} errors">
+    <span class="p" style="width:{{ 100.0 * run.passed / total }}%"></span><span class="f" style="width:{{ 100.0 * run.failed / total }}%"></span><span class="e" style="width:{{ 100.0 * run.errors / total }}%"></span>
+  </div>
+  {% endif %}
+  {% if run.error_message %}<p class="no">{{ run.error_message }}</p>{% endif %}
+
+  <h2>Summary</h2>
+  <table>
+    <thead><tr><th>#</th><th>Test case</th><th>Request</th><th>Status</th><th>HTTP</th><th>Time</th><th>Reason</th></tr></thead>
+    <tbody>
+    {% for result in run.results %}
+      <tr>
+        <td>{{ result.position }}</td>
+        <td><a href="#result-{{ result.position }}">{{ result.test_case_name }}</a></td>
+        <td class="mono">{{ result.method }}</td>
+        <td><span class="badge {{ result.status }}">{{ result.status }}</span></td>
+        <td>{{ result.status_code or "-" }}</td>
+        <td>{{ result.response_time_ms | ms }}</td>
+        <td>{{ result.summary }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>Details</h2>
+  {% for result in run.results %}
+  <section class="card r-{{ result.status }}" id="result-{{ result.position }}">
+    <div class="head">
+      <span class="badge {{ result.status }}">{{ result.status }}</span>
+      <h3>{{ result.position }}. {{ result.test_case_name }}</h3>
+      <span class="muted mono">{{ result.method }} {{ result.url }}</span>
+    </div>
+    <div class="body">
+      <div>{% if result.error_code %}<code>{{ result.error_code }}</code> {% endif %}{{ result.summary }}</div>
+      <div class="muted">
+        {% if result.status_code %}HTTP {{ result.status_code }} &middot; {% endif %}response {{ result.response_time_ms | ms }} &middot; total {{ result.duration_ms | ms }} &middot; {{ result.started_at | dt }}
+      </div>
+      {% if result.validations %}
+      <table style="margin-top:10px">
+        <thead><tr><th>Check</th><th>Target</th><th>Expected</th><th>Actual</th><th>Result</th><th>Message</th></tr></thead>
+        <tbody>
+        {% for check in result.validations %}
+          <tr>
+            <td>{{ check.check | replace("_", " ") }}</td>
+            <td class="mono">{{ check.target or "-" }}</td>
+            <td class="mono value-cell">{{ check.expected | compact(300) }}</td>
+            <td class="mono value-cell">{{ check.actual | compact(300) }}</td>
+            <td>{% if check.passed %}<span class="ok">PASS</span>{% else %}<span class="no">FAIL</span>{% endif %}</td>
+            <td>{{ check.message }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+      {% set req = result.request_snapshot or {} %}
+      {% if req %}
+      <details>
+        <summary>Request (sanitized)</summary>
+<pre>{{ req.method }} {{ req.url }}
+{% for name, value in (req.headers or {}).items() %}{{ name }}: {{ value }}
+{% endfor %}{% if req.body is not none %}
+{{ req.body if req.body is string else req.body | pretty }}{% endif %}</pre>
+      </details>
+      {% endif %}
+      {% set resp = result.response_snapshot %}
+      {% if resp %}
+      <details>
+        <summary>Response (sanitized, {{ resp.size_bytes }} bytes{% if resp.body_truncated %}, truncated{% endif %})</summary>
+<pre>HTTP {{ resp.status_code }} {{ resp.reason }}
+{% for pair in resp.headers %}{{ pair[0] }}: {{ pair[1] }}
+{% endfor %}{% if resp.redirects %}
+Redirects:
+{% for hop in resp.redirects %}  {{ hop.status_code }} {{ hop.url }} -> {{ hop.location }}
+{% endfor %}{% endif %}{% if resp.body %}
+{{ resp.body }}{% elif resp.binary %}
+[binary content not stored]{% endif %}</pre>
+      </details>
+      {% endif %}
+    </div>
+  </section>
+  {% endfor %}
+
+  <footer>
+    Generated {{ report.generated_at }} by {{ report.generator.name }} v{{ report.generator.version }} &middot; report format {{ report.report_format }} {{ report.report_version }}.
+    Secrets, tokens, cookies and sensitive fields were redacted before storage.
+  </footer>
+</main>
+</body>
+</html>

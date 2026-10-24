@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, status_badge, ratio_bar, empty_state, csrf_field %}
+{% block title %}Suites{% endblock %}
+{% block heading %}Suites{% endblock %}
+{% block subtitle %}<p class="subtitle">A suite is an ordered, reusable group of test cases with an optional default environment.</p>{% endblock %}
+{% block actions %}<a class="btn btn-primary" href="{{ url_for('dashboard.suite_new') }}">{{ icon("plus") }} New suite</a>{% endblock %}
+
+{% block content %}
+<div class="card">
+  {% if suites %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Suite</th><th class="num">Tests</th><th>Default environment</th><th>Last run</th><th class="actions"><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody>
+      {% for suite in suites %}
+        {% set last = last_runs.get(suite.id) %}
+        <tr>
+          <td>
+            <a class="cell-title" href="{{ url_for('dashboard.suite_detail', suite_id=suite.id) }}">{{ suite.name }}</a>
+            {% if suite.description %}<div class="cell-sub">{{ suite.description | truncate(130) }}</div>{% endif %}
+          </td>
+          <td class="num">{{ suite.links | length }}</td>
+          <td>{{ suite.environment.name if suite.environment else "—" }}</td>
+          <td>
+            {% if last %}
+              <a href="{{ url_for('dashboard.run_detail', run_id=last.id) }}">{{ status_badge(last.status) }}</a>
+              <div class="mt-1">{{ ratio_bar(last.passed, last.failed, last.errors, last.total) }}</div>
+              <div class="cell-sub">{{ last.started_at | dt }}</div>
+            {% else %}<span class="muted small">Never run</span>{% endif %}
+          </td>
+          <td class="actions">
+            <form method="post" action="{{ url_for('dashboard.start_run') }}" data-loading="Running…">
+              {{ csrf_field() }}
+              <input type="hidden" name="target" value="suite">
+              <input type="hidden" name="suite_id" value="{{ suite.id }}">
+              <button class="btn btn-sm btn-primary" type="submit"{% if not suite.links %} disabled title="This suite has no test cases"{% endif %}>{{ icon("play") }} <span class="btn-text">Run</span></button>
+            </form>
+            <a class="btn btn-sm btn-ghost" href="{{ url_for('dashboard.suite_edit', suite_id=suite.id) }}">Edit</a>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    {{ empty_state("suites", "No suites yet", "Create a suite to run several test cases together in a fixed order.", url_for('dashboard.suite_new'), "New suite") }}
+  {% endif %}
+</div>
+{% endblock %}

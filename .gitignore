@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments (this project uses Conda; never commit a local environment)
+.venv/
+venv/
+env/
+
+# Local configuration and secrets - never commit
+.env
+.env.*
+!.env.example
+
+# Runtime data (SQLite database, generated reports and logs)
+instance/
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
+reports/*
+!reports/.gitkeep
+docker-reports/
+/run-*.html
+/run-*.json
+*.log
+
+# Personal study guide, college coursework and planning notes - kept locally, not published
+/Project_Interview_Guide.pdf
+/Mid_Term_Project_Presentation.pptx
+/project_report/
+/PROJECT_BRIEF.md
+/ARCHITECTURE.md
+
+# Editors and operating systems
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

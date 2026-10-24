@@ -1,0 +1,85 @@
+{
+  "suite": {
+    "name": "Mock API - Negative cases",
+    "description": "Negative tests: invalid input, missing resources, authentication failures and expected server errors. The API is supposed to reject these requests, so every test passes when it does.",
+    "environment": "Local Mock API"
+  },
+  "test_cases": [
+    {
+      "name": "Unknown product returns 404",
+      "method": "GET",
+      "url": "{{base_url}}/products/{{missing_product_id}}",
+      "tags": ["negative"],
+      "expected": {
+        "status_code": 404,
+        "body_fields": {"error.code": "NOT_FOUND", "error.message": {"contains": "9999"}}
+      }
+    },
+    {
+      "name": "Create product rejects a negative price",
+      "method": "POST",
+      "url": "{{base_url}}/products",
+      "body": {"name": "Broken Product", "price": -5},
+      "tags": ["negative", "validation"],
+      "expected": {
+        "status_code": 422,
+        "body_fields": {"error.code": "VALIDATION_FAILED", "error.fields.price": {"exists": true}, "error.fields.name": {"exists": false}}
+      }
+    },
+    {
+      "name": "Create product rejects malformed JSON",
+      "description": "A raw string body lets you send deliberately broken JSON.",
+      "method": "POST",
+      "url": "{{base_url}}/products",
+      "headers": {"Content-Type": "application/json"},
+      "body": "{\"name\": \"Broken\", \"price\": ",
+      "tags": ["negative", "validation"],
+      "expected": {"status_code": 400, "body_fields": {"error.code": "INVALID_JSON"}}
+    },
+    {
+      "name": "Profile without a token is rejected",
+      "method": "GET",
+      "url": "{{base_url}}/secure/profile",
+      "tags": ["negative", "auth"],
+      "expected": {
+        "status_code": 401,
+        "headers": {"WWW-Authenticate": {"contains": "Bearer"}},
+        "body_fields": {"error.code": "UNAUTHORIZED"}
+      }
+    },
+    {
+      "name": "Login with the wrong password is rejected",
+      "method": "POST",
+      "url": "{{base_url}}/auth/login",
+      "body": {"username": "demo", "password": "not-the-right-password"},
+      "tags": ["negative", "auth"],
+      "expected": {
+        "status_code": 401,
+        "headers": {"Set-Cookie": {"exists": false}},
+        "body_fields": {"error.code": "INVALID_CREDENTIALS"}
+      }
+    },
+    {
+      "name": "Deleting a missing product returns 404",
+      "method": "DELETE",
+      "url": "{{base_url}}/products/{{missing_product_id}}",
+      "tags": ["negative"],
+      "expected": {"status_code": 404, "body_fields": {"error.code": "NOT_FOUND"}}
+    },
+    {
+      "name": "Invalid query parameter is rejected",
+      "method": "GET",
+      "url": "{{base_url}}/products",
+      "query_params": {"limit": "lots"},
+      "tags": ["negative", "validation"],
+      "expected": {"status_code": 400, "body_fields": {"error.code": "INVALID_QUERY"}}
+    },
+    {
+      "name": "Service outage is reported as 503",
+      "method": "GET",
+      "url": "{{base_url}}/status/503",
+      "tags": ["negative"],
+      "expected": {"status_code": [500, 502, 503], "body_fields": {"status": 503}}
+    }
+  ]
+}

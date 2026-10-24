@@ -1,0 +1,30 @@
+# Files that must never reach the image build. The Dockerfile copies only what
+# the app needs; this list keeps secrets, local data and caches out even if that
+# changes.
+
+# Local configuration and secrets (Compose passes them to the container at run time)
+.env
+.env.*
+
+# Runtime data: the container keeps its database and reports in a Docker volume
+instance/
+reports/
+
+# Python and tool caches
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Version control, CI, editors and personal documents
+.git/
+.github/
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Project_Interview_Guide.pdf
+Mid_Term_Project_Presentation.pptx
+project_report/

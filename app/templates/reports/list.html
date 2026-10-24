@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, status_badge, empty_state, pagination %}
+{% block title %}Reports{% endblock %}
+{% block heading %}Reports{% endblock %}
+{% block subtitle %}<p class="subtitle">Each finished run produces a machine-readable JSON report (for CI and scripts) and a self-contained HTML report (for people). Both are redacted.</p>{% endblock %}
+
+{% block content %}
+<div class="callout small mb-2">
+  Report files are written to <code>{{ reports_dir }}</code> as <code>run-&lt;id&gt;.json</code> and <code>run-&lt;id&gt;.html</code>,
+  and served at <code>/api/v1/reports/&lt;id&gt;.json</code> and <code>/api/v1/reports/&lt;id&gt;.html</code> (add <code>?download=1</code> to download).
+  The HTML report has no scripts and no external assets, so it can be archived or attached to a ticket.
+</div>
+
+<div class="card">
+  {% if page.items %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Run</th><th>Target</th><th>Status</th><th class="num">Tests</th><th>Finished</th><th class="actions">Reports</th></tr></thead>
+      <tbody>
+      {% for run in page.items %}
+        <tr>
+          <td><a href="{{ url_for('dashboard.run_detail', run_id=run.id) }}">#{{ run.id }}</a></td>
+          <td><div class="cell-title">{{ run.target_name }}</div><div class="cell-sub">{{ run.environment_name or "no environment" }}</div></td>
+          <td>{{ status_badge(run.status) }}</td>
+          <td class="num">{{ run.passed }}/{{ run.total }}</td>
+          <td class="small muted nowrap">{{ run.finished_at | dt }}</td>
+          <td class="actions">
+            <a class="btn btn-sm" href="{{ url_for('api.html_report', run_id=run.id) }}" target="_blank" rel="noopener">{{ icon("external") }} HTML</a>
+            <a class="btn btn-sm" href="{{ url_for('api.json_report', run_id=run.id) }}" target="_blank" rel="noopener">{{ icon("external") }} JSON</a>
+            <a class="btn btn-sm btn-ghost" href="{{ url_for('api.html_report', run_id=run.id, download=1) }}" aria-label="Download HTML report for run {{ run.id }}">{{ icon("download") }} .html</a>
+            <a class="btn btn-sm btn-ghost" href="{{ url_for('api.json_report', run_id=run.id, download=1) }}" aria-label="Download JSON report for run {{ run.id }}">{{ icon("download") }} .json</a>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pagination(page, "dashboard.reports_page", {}) }}
+  {% else %}
+    {{ empty_state("reports", "No reports yet", "Reports are generated automatically when a run finishes.") }}
+  {% endif %}
+</div>
+{% endblock %}
