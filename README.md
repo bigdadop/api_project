@@ -18,7 +18,7 @@ as security-sensitive: destinations go through an allowlist and SSRF checks (inc
 redirect hop and the actually connected IP address), and secrets are redacted from everything
 that is logged, stored or reported.
 
-![Dashboard overview](docs/screenshots/overview.png)
+![Dashboard overview with trend charts](docs/screenshots/overview.png)
 
 ## Contents
 
@@ -181,14 +181,18 @@ api_project/
 │   ├── web_security.py         CSRF tokens and security headers
 │   ├── extensions.py           SQLAlchemy setup (SQLite foreign keys and WAL mode)
 │   ├── logging_config.py       logging with secret redaction
-│   ├── models/                 SQLAlchemy models: environments, test cases, suites, runs, results
+│   ├── models/                 SQLAlchemy models: environments, test cases, suites, runs, results,
+│   │                           allowed sites and local ports, AI explanations
 │   ├── routes/api/             REST endpoints under /api/v1
 │   ├── routes/dashboard/       dashboard pages and form handling
 │   ├── services/               runner, http_executor, target_policy, validators, redaction,
 │   │                           substitution, secret_store, definitions, test_management,
-│   │                           reports, history, seed
+│   │                           reports, history, seed, site_permissions (allowed sites and
+│   │                           local ports), insights (trends), curl_import, schema_infer,
+│   │                           ai_assistant (optional local AI)
 │   ├── templates/              Jinja templates for the dashboard and the HTML report
-│   └── static/                 CSS, JavaScript, icon and the vendored Swagger UI (Apache-2.0)
+│   └── static/                 CSS, JavaScript (app, theme, charts), icon, vendored Swagger UI
+│                               (Apache-2.0) and Chart.js (MIT)
 ├── tests/
 │   ├── unit/                   unit tests of the framework (pytest)
 │   └── integration/            API, dashboard, CLI, executor and end-to-end tests (pytest)
@@ -399,7 +403,7 @@ curl -s $API/health
 ```
 
 ```json
-{"status":"ok","service":"api-testing-framework","version":"1.0.0","database":"ok","mock_api_enabled":true,"time":"2026-10-24T18:06:44.186Z"}
+{"status":"ok","service":"api-testing-framework","version":"2.0.0","database":"ok","mock_api_enabled":true,"time":"2026-10-24T18:06:44.186Z"}
 ```
 
 **Run a demo suite.** Suite `1` is "Mock API - Core workflow" in the demo data. The run is
@@ -560,6 +564,8 @@ is the fastest way to check any API:
    cURL**. *Generate from last response* turns a JSON response into a JSON Schema check, and
    **Save as test case** keeps the check (one-time credentials are never saved).
 
+![Quick test: paste a URL, choose what to check, run](docs/screenshots/quick-test.png)
+
 Redirects are followed by default here, and every new website in a redirect asks for
 permission again. Credentials typed into *Auth* are used for one run only and are redacted
 like configured secrets. Quick tests are ad-hoc runs, so they also appear in *Run history*.
@@ -622,7 +628,7 @@ Use **HTML report** or **JSON report** to open the reports and **Run again** to 
 run. *Run history* filters runs by status, type and suite; the *Reports* page lists the
 reports of every run and offers them as downloads.
 
-![Run details with expected vs actual values](docs/screenshots/run-details.png)
+![Run details: every check with expected and actual values, and an AI explanation](docs/screenshots/run-details.png)
 
 | Page | Address | Purpose |
 |------|---------|---------|
@@ -701,8 +707,11 @@ Conda environment.
 docker compose run --rm app test       # the same tests inside the Docker image
 ```
 
-On 24 October 2026 all 324 tests passed in about 16 seconds (Ubuntu 24.04, Conda) and inside
-the Docker image, and the lint and format checks passed. No internet access is needed.
+On 29 November 2026 (version 2.0.0) all 469 tests passed in about 36 seconds (Ubuntu 24.04,
+Conda) and in GitHub Actions with Conda and inside the Docker image, and the lint and format
+checks passed. No internet access, GPU or AI model is needed: the AI tests use a fake Ollama
+server. The dashboard was also checked in Chrome (layout, Quick test, charts and the AI
+screens; see the pull request for v2.0.0).
 
 - **Unit tests** (`tests/unit/`): request validation, URL security policy, environment
   substitution, validators (status, time, headers, JSON body fields, JSON Schema, matchers),
