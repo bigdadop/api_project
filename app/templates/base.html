@@ -1,7 +1,7 @@
 {% from "_macros.html" import icon %}
 {%- set endpoint = request.endpoint or "" -%}
 {%- macro nav_link(target, label, icon_name, active) -%}
-<a href="{{ url_for(target) }}" class="{{ 'active' if active }}"{% if active %} aria-current="page"{% endif %}>{{ icon(icon_name) }}<span>{{ label }}</span></a>
+<a href="{{ url_for(target) }}" class="{{ 'active' if active }}" title="{{ label }}"{% if active %} aria-current="page"{% endif %}>{{ icon(icon_name) }}<span class="nav-label">{{ label }}</span></a>
 {%- endmacro -%}
 <!doctype html>
 <html lang="en">
@@ -11,12 +11,14 @@
   <title>{% block title %}Dashboard{% endblock %} &middot; API Testing Framework</title>
   <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  {#- Not deferred on purpose: applies the saved theme before the first paint. #}
+  <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
   <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="app">
-  <aside class="sidebar">
+  <aside class="sidebar" id="sidebar" aria-label="Sidebar">
     <a class="brand" href="{{ url_for('dashboard.overview') }}">
       <img class="brand-mark" src="{{ url_for('static', filename='img/favicon.svg') }}" alt="">
       <span class="brand-name">API Testing<small>Framework v{{ app_version }}</small></span>
@@ -40,7 +42,21 @@
       <div>No authentication &mdash; keep it local</div>
     </div>
   </aside>
+  <div class="drawer-backdrop" data-drawer-close hidden></div>
   <div class="main">
+    <header class="topbar">
+      <button type="button" class="icon-btn js-only only-mobile" data-drawer-toggle aria-controls="sidebar" aria-expanded="false" aria-label="Open menu">{{ icon("menu") }}</button>
+      <button type="button" class="icon-btn js-only only-desktop" data-sidebar-toggle aria-controls="sidebar" aria-expanded="true" aria-label="Collapse sidebar">{{ icon("sidebar") }}</button>
+      <div class="topbar-title">{{ self.title() }}</div>
+      <div class="topbar-actions">
+        <button type="button" class="icon-btn js-only theme-toggle" data-theme-toggle aria-label="Colour theme: follow system">
+          <span class="theme-icon theme-icon-system">{{ icon("monitor") }}</span>
+          <span class="theme-icon theme-icon-light">{{ icon("sun") }}</span>
+          <span class="theme-icon theme-icon-dark">{{ icon("moon") }}</span>
+        </button>
+        <a class="btn btn-primary btn-sm" href="{{ url_for('dashboard.run_page') }}">{{ icon("play") }}<span class="hide-narrow">Run tests</span></a>
+      </div>
+    </header>
     <main id="main" class="content">
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}

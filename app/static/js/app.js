@@ -154,7 +154,7 @@
     var dismiss = event.target.closest("[data-dismiss]");
     if (dismiss) {
       var alert = dismiss.closest(".alert");
-      if (alert) { alert.remove(); }
+      if (alert) { dismissAlert(alert); }
       return;
     }
     var copy = event.target.closest("[data-copy]");
@@ -174,6 +174,103 @@
   document.querySelectorAll("select[data-autosubmit]").forEach(function (select) {
     select.addEventListener("change", function () { select.form.submit(); });
   });
+
+  var root = document.documentElement;
+
+  // Browser storage can be unavailable (private windows, blocked site data).
+  function remember(key, value) {
+    try {
+      if (value === null) { window.localStorage.removeItem(key); } else { window.localStorage.setItem(key, value); }
+    } catch (error) { /* the choice then lasts for this page only */ }
+  }
+
+  // -- Toast messages: success and info hide by themselves -------------------
+  function dismissAlert(alert) {
+    if (alert.classList.contains("is-leaving")) { return; }
+    alert.classList.add("is-leaving");
+    window.setTimeout(function () { alert.remove(); }, 220);
+  }
+  document.querySelectorAll(".flash-list .alert-success, .flash-list .alert-info").forEach(function (alert) {
+    var timer = null;
+    function start() { timer = window.setTimeout(function () { dismissAlert(alert); }, 6000); }
+    function stop() { window.clearTimeout(timer); }
+    alert.addEventListener("mouseenter", stop);
+    alert.addEventListener("mouseleave", start);
+    alert.addEventListener("focusin", stop);
+    alert.addEventListener("focusout", start);
+    start();
+  });
+
+  // -- Colour theme: follow system -> light -> dark ---------------------------
+  var THEMES = ["system", "light", "dark"];
+  var THEME_NAMES = { system: "follow system", light: "light", dark: "dark" };
+  var themeButton = document.querySelector("[data-theme-toggle]");
+  function applyTheme(choice) {
+    if (choice === "system") { root.removeAttribute("data-theme"); } else { root.setAttribute("data-theme", choice); }
+    root.setAttribute("data-theme-choice", choice);
+    if (themeButton) {
+      var next = THEMES[(THEMES.indexOf(choice) + 1) % THEMES.length];
+      themeButton.setAttribute("aria-label", "Colour theme: " + THEME_NAMES[choice] + ". Switch to " + THEME_NAMES[next]);
+      themeButton.title = "Theme: " + THEME_NAMES[choice];
+    }
+  }
+  if (themeButton) {
+    applyTheme(root.getAttribute("data-theme-choice") || "system");
+    themeButton.addEventListener("click", function () {
+      var current = root.getAttribute("data-theme-choice") || "system";
+      var next = THEMES[(THEMES.indexOf(current) + 1) % THEMES.length];
+      applyTheme(next);
+      remember("apitf.theme", next === "system" ? null : next);
+    });
+  }
+
+  // -- Desktop: collapse the sidebar to icons --------------------------------
+  var sidebarButton = document.querySelector("[data-sidebar-toggle]");
+  function syncSidebarButton() {
+    var collapsed = root.classList.contains("sidebar-collapsed");
+    sidebarButton.setAttribute("aria-expanded", String(!collapsed));
+    sidebarButton.setAttribute("aria-label", collapsed ? "Expand sidebar" : "Collapse sidebar");
+    sidebarButton.title = collapsed ? "Expand sidebar" : "Collapse sidebar";
+  }
+  if (sidebarButton) {
+    syncSidebarButton();
+    sidebarButton.addEventListener("click", function () {
+      var collapsed = root.classList.toggle("sidebar-collapsed");
+      remember("apitf.sidebar", collapsed ? "collapsed" : null);
+      syncSidebarButton();
+    });
+  }
+
+  // -- Phones: the sidebar opens as a drawer ----------------------------------
+  var drawerButton = document.querySelector("[data-drawer-toggle]");
+  var sidebar = document.getElementById("sidebar");
+  var backdrop = document.querySelector(".drawer-backdrop");
+  var mainArea = document.querySelector(".main");
+  function setDrawer(open, returnFocus) {
+    root.classList.toggle("drawer-open", open);
+    drawerButton.setAttribute("aria-expanded", String(open));
+    drawerButton.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+    if (backdrop) { backdrop.hidden = !open; }
+    // While the drawer is open, the page behind it cannot be reached with Tab.
+    if (mainArea) { mainArea.inert = open; }
+    if (open) {
+      var target = sidebar.querySelector(".nav a[aria-current]") || sidebar.querySelector("a");
+      if (target) { target.focus(); }
+    } else if (returnFocus) {
+      drawerButton.focus();
+    }
+  }
+  if (drawerButton && sidebar) {
+    drawerButton.addEventListener("click", function () { setDrawer(!root.classList.contains("drawer-open"), true); });
+    if (backdrop) { backdrop.addEventListener("click", function () { setDrawer(false, true); }); }
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && root.classList.contains("drawer-open")) { setDrawer(false, true); }
+    });
+    // Leaving phone width (rotating a tablet, resizing a window) closes the drawer.
+    var wide = window.matchMedia("(min-width: 901px)");
+    var onResize = function () { if (wide.matches && root.classList.contains("drawer-open")) { setDrawer(false, false); } };
+    if (wide.addEventListener) { wide.addEventListener("change", onResize); }
+  }
 
   // Reveal controls that only make sense with JavaScript.
   document.querySelectorAll("[data-js-only]").forEach(function (element) {

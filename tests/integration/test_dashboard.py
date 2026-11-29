@@ -55,6 +55,22 @@ def test_missing_pages_render_html_404(client):
     assert "Run 12345 was not found" in response.get_data(as_text=True)
 
 
+def test_layout_applies_the_saved_theme_before_first_paint(client):
+    html = client.get("/").get_data(as_text=True)
+    head = html[: html.index("</head>")]
+    # theme.js must run before the page is drawn, so it is in <head> and not deferred.
+    assert '<script src="/static/js/theme.js"></script>' in head
+    assert '<script src="/static/js/app.js" defer></script>' in head
+    # The theme switch and the menu buttons exist, and the menu buttons point at the sidebar.
+    assert "data-theme-toggle" in html
+    assert html.count('aria-controls="sidebar"') == 2 and 'id="sidebar"' in html
+
+
+def test_layout_assets_are_served(client):
+    for asset in ["/static/js/theme.js", "/static/js/app.js", "/static/css/app.css"]:
+        assert client.get(asset).status_code == 200, asset
+
+
 @pytest.mark.parametrize("page", ["/", "/runs", "/no-such-page"])
 def test_untrusted_host_header_gets_a_400_page_not_a_500(client, page):
     # Flask rejects the Host before it can build URLs, so the error page must not need url_for().
