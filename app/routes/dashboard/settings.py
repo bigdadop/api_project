@@ -18,6 +18,9 @@ def settings_page():
         env_hosts=config["ALLOWED_TARGET_HOSTS"],
         local_ports=permissions.list_local_ports(),
         own_port=config["PORT"],
+        # Pre-filled by the "Allow it in Settings" link on a blocked result.
+        prefill_host=request.args.get("host", "")[:253],
+        prefill_port=request.args.get("port", type=int),
     )
 
 

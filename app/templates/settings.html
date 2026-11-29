@@ -48,11 +48,11 @@
         {{ csrf_field() }}
         <div class="field grow">
           <label for="site-host">Website</label>
-          <input class="input" id="site-host" name="host" placeholder="api.example.com" required autocomplete="off" spellcheck="false">
+          <input class="input" id="site-host" name="host" value="{{ prefill_host }}" placeholder="api.example.com" required autocomplete="off" spellcheck="false">
         </div>
         <div class="field">
           <label for="site-port">Port <span class="label-hint">(optional)</span></label>
-          <input class="input" id="site-port" name="port" inputmode="numeric" placeholder="80 / 443">
+          <input class="input" id="site-port" name="port" inputmode="numeric" placeholder="80 / 443" value="{{ prefill_port or '' }}">
         </div>
         <label class="checkbox"><input type="checkbox" name="include_subdomains" value="1"> Include subdomains</label>
         <button class="btn" type="submit">{{ icon("plus") }} Allow</button>

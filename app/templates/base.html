@@ -24,6 +24,7 @@
       <span class="brand-name">API Testing<small>Framework v{{ app_version }}</small></span>
     </a>
     <nav class="nav" aria-label="Main">
+      {{ nav_link("dashboard.quick_test", "Quick test", "bolt", endpoint in ("dashboard.quick_test", "dashboard.quick_test_submit")) }}
       {{ nav_link("dashboard.overview", "Overview", "overview", endpoint == "dashboard.overview") }}
       <div class="nav-section">Build</div>
       {{ nav_link("dashboard.test_case_list", "Test cases", "tests", endpoint.startswith("dashboard.test_case")) }}

@@ -272,6 +272,58 @@
     if (wide.addEventListener) { wide.addEventListener("change", onResize); }
   }
 
+  // -- Quick test: URL box, keyboard shortcuts, cURL hint, auth fields ---------
+  function submitRun(form) {
+    var button = form.querySelector("[data-run-button]");
+    if (form.requestSubmit) { form.requestSubmit(button || undefined); } else if (button) { button.click(); }
+  }
+  function looksLikeCurl(text) { return /^\s*curl(\.exe)?\s/i.test(text); }
+  document.querySelectorAll("[data-request-url]").forEach(function (box) {
+    var form = box.form;
+    var hint = form ? form.querySelector("[data-curl-hint]") : null;
+    function fit() {
+      box.style.height = "auto";  // CSSOM, allowed by the CSP (unlike style="" attributes)
+      var height = Math.min(box.scrollHeight + 2, 256);
+      box.style.height = Math.max(height, 42) + "px";
+      box.classList.toggle("is-multiline", box.scrollHeight > 260);
+    }
+    function updateHint() {
+      if (!hint) { return; }
+      hint.textContent = looksLikeCurl(box.value)
+        ? "cURL command detected: press Run to import it. Nothing is sent until you review it and press Run again."
+        : hint.getAttribute("data-default");
+    }
+    box.addEventListener("input", function () { fit(); updateHint(); });
+    box.addEventListener("keydown", function (event) {
+      // Enter runs (like a normal one-line field); Shift+Enter adds a line for long cURL commands.
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        if (form && box.value.trim()) { submitRun(form); }
+      }
+    });
+    fit();
+    updateHint();
+  });
+  var quickForm = document.getElementById("quick-test-form");
+  if (quickForm) {
+    quickForm.addEventListener("keydown", function (event) {
+      if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        submitRun(quickForm);
+      }
+    });
+  }
+  var authSelect = document.querySelector("[data-auth-type]");
+  function syncAuth() {
+    document.querySelectorAll("[data-auth-for]").forEach(function (group) {
+      group.classList.toggle("is-shown", group.getAttribute("data-auth-for") === authSelect.value);
+    });
+  }
+  if (authSelect) {
+    authSelect.addEventListener("change", syncAuth);
+    syncAuth();
+  }
+
   // Reveal controls that only make sense with JavaScript.
   document.querySelectorAll("[data-js-only]").forEach(function (element) {
     element.classList.remove("hidden");

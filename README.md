@@ -285,16 +285,28 @@ on the first start and is **git-ignored** (never commit it). Restart the app aft
 | `APITF_DATABASE_URL`, `APITF_REPORTS_DIR` | `instance/apitf.sqlite3`, `reports/` | Storage locations |
 | `APITF_LOG_LEVEL` | `INFO` | Logging level |
 
-**Testing a real API.** The allowlist is empty by default, so only the bundled mock API can
-be reached. To test an API you are authorized to test, add its host and restart:
+**Testing a real API.** No website is allowed by default, so only the bundled mock API can
+be reached at first. There are two ways to allow an API you are authorized to test:
+
+- **In the dashboard (no restart):** run it from *Quick test*. The first run against a new
+  site stops and asks *"Allow api.example.com?"*; the answer is remembered (database table
+  `allowed_sites`) and listed under *Settings*, where it can be removed. Nothing is ever
+  allowed automatically.
+- **In `.env`** (for scripts and CI), then restart:
 
 ```bash
 # .env
 APITF_ALLOWED_TARGET_HOSTS=api.example.com
 ```
 
-Loopback, private, link-local and cloud metadata addresses stay blocked even if they are
-listed (see [Security model](#security-model)).
+**Testing an API on this computer** (for example `localhost:3000`). Local addresses are
+blocked by default. Under *Settings → Local APIs*, allow the exact port: `localhost`,
+`127.0.0.1` and `[::1]` become reachable on that port only. The framework's own port can
+never be added, the rest of your network stays blocked, and a public website can never
+redirect a test into a local API.
+
+Private, link-local and cloud metadata addresses stay blocked whatever is allowed (see
+[Security model](#security-model)).
 
 **Secrets.** Never put tokens or passwords into test definitions. Put the value in `.env` as
 `APITF_SECRET_<NAME>=...` and reference the variable *name* in an environment, for example
@@ -503,20 +515,43 @@ with `"url": "ftp://example.com"` returns `422`:
 
 ## Using the dashboard
 
-Open http://127.0.0.1:5050/. The **Overview** page shows counts, recent runs, one-click
-*Quick run* buttons for every suite, the outbound request policy and any missing secrets.
+Open http://127.0.0.1:5050/. The **Overview** page starts with a *Test any API* bar, then
+shows counts, recent runs, one-click *Quick run* buttons for every suite, the outbound
+request policy and any missing secrets. The top bar switches between Light, Dark and
+System themes; on desktop the sidebar collapses to icons, on phones it opens as a menu.
+
+**Quick test: paste and run.** *Quick test* (first in the menu, or the bar on the overview)
+is the fastest way to check any API:
+
+1. Paste a URL (`https://www.google.com`) or a whole cURL command (for example from the
+   browser's *Copy as cURL*). A cURL command is imported into the form for review first;
+   nothing is sent until you press **Run** again.
+2. Choose what to test with a preset - *Quick check* (2xx within 1 s), *Speed* (5 runs with
+   fastest, average and slowest), *Security headers*, *JSON API*, *Content* (the page
+   contains some text), *Redirect* or *Negative test* - and adjust the checks.
+3. Press **Run** (or Enter; Ctrl+Enter from anywhere in the form). A site that tests have
+   not called before asks once for permission; see [Configuration](#configuration).
+4. The result appears on the same page: every check with expected and actual values, the
+   sanitized request and response, the redirect chain and the final URL, and **Copy as
+   cURL**. *Generate from last response* turns a JSON response into a JSON Schema check, and
+   **Save as test case** keeps the check (one-time credentials are never saved).
+
+Redirects are followed by default here, and every new website in a redirect asks for
+permission again. Credentials typed into *Auth* are used for one run only and are redacted
+like configured secrets. Quick tests are ad-hoc runs, so they also appear in *Run history*.
 
 **1. (Optional) Add an environment.** *Environments → New environment*: enter a name, a base
 URL, variables (one `name=value` per line) and secret references (one
 `name=APITF_SECRET_...` per line). The demo already includes "Local Mock API". A remote host
-must also be listed in `APITF_ALLOWED_TARGET_HOSTS` before tests can reach it.
+must be allowed (once, from Quick test or Settings, or in `APITF_ALLOWED_TARGET_HOSTS`)
+before tests can reach it.
 
 **2. Create a test case.** *Test cases → New test case*:
 
 - **Request**: name, method, URL (for example `{{base_url}}/products/{{product_id}}`),
   headers (`Name: value` per line), query parameters (`name=value` per line), body
   (*No body*, *JSON* or *Raw text*), timeout, whether to follow redirects, and tags.
-- **Expectations**: status code (for example `200`, or several like `200, 201`), maximum
+- **Expectations**: status code (for example `200`, a range like `2xx`, or several like `200, 201`), maximum
   response time in milliseconds, and optional JSON for response headers, body fields and a
   JSON Schema. JSON fields are checked while you type, and the *Reference* panel lists the
   placeholders, path syntax and matchers.
@@ -541,7 +576,8 @@ reports of every run and offers them as downloads.
 
 | Page | Address | Purpose |
 |------|---------|---------|
-| Overview | `/` | Counts, recent runs, one-click suite runs, outbound policy summary, missing secrets |
+| Quick test | `/quick-test` | Paste a URL or cURL, pick checks or a preset, run, allow new sites once, save as a test case |
+| Overview | `/` | *Test any API* bar, counts, recent runs, one-click suite runs, outbound policy summary, missing secrets |
 | Test cases | `/test-cases` | Search and filter by method/tag; create, edit, duplicate, delete; run a single test |
 | Create/edit test case | `/test-cases/new`, `/test-cases/<id>/edit` | Request, expectations and inline reference; live JSON validation |
 | Suites | `/suites`, `/suites/<id>` | Ordered test selection, default environment, last result, run |
@@ -550,9 +586,11 @@ reports of every run and offers them as downloads.
 | Run history / details | `/runs`, `/runs/<id>` | Filter by status, type and suite; every check, request and response |
 | Reports | `/reports` | Open or download JSON and HTML reports |
 | API docs | `/api/docs` | Swagger UI for the REST API (served locally) |
+| Settings | `/settings` | Allowed websites (add, remove) and opt-in local API ports |
 
 The core pages and forms work without JavaScript; the scripts add conveniences such as
-confirmations, loading states, live JSON validation and suite reordering. All CSS and
+confirmations, loading states, live JSON validation, suite reordering, the theme switch, the
+phone menu and toast messages. All CSS and
 JavaScript are served locally.
 
 ## Test definition reference
@@ -607,7 +645,7 @@ Conda environment.
 ## Running the automated tests
 
 ```bash
-./run.sh test                          # pytest: 327 tests (215 unit, 112 integration)
+./run.sh test                          # pytest: 433 tests (267 unit, 166 integration)
 ./run.sh lint                          # ruff check + ruff format --check
 ./run.sh demo                          # end-to-end check of the four demo suites
 docker compose run --rm app test       # the same tests inside the Docker image
@@ -765,8 +803,10 @@ to use on your own machine; they are not a complete production security boundary
 **Outbound requests (SSRF protection)**: `app/services/target_policy.py`, `http_executor.py`
 
 - Only `http`/`https`; URLs with credentials (`user:pass@`), whitespace or backslashes are rejected.
-- The host must match `APITF_ALLOWED_TARGET_HOSTS` (an entry without a port allows only 80/443).
-  The allowlist is empty by default.
+- The host must be allowed: listed in `APITF_ALLOWED_TARGET_HOSTS` or allowed by the user in
+  the dashboard (an entry without a port allows only 80/443). Both lists are empty by default.
+  A run against a site that is not allowed yet fails with `HOST_NOT_ALLOWED` and reports the
+  site (`request.blocked_destination`), so the dashboard can ask; it never allows a site by itself.
 - Loopback, private, link-local, shared (CGNAT), multicast, reserved and unspecified
   addresses, cloud metadata addresses (`169.254.169.254`, `fd00:ec2::254`,
   `100.100.100.200`, ...) and metadata hostnames are **always** blocked, including IPv4
@@ -774,9 +814,12 @@ to use on your own machine; they are not a complete production security boundary
 - Every address a hostname resolves to must be public, and **the IP of the actual socket is
   checked again after connecting and before any byte is sent**, which defeats DNS rebinding
   between the check and the connection.
-- The single exception is the bundled mock API: plain HTTP to exactly
-  `127.0.0.1:<APITF_PORT>` with a path under `/mock/api/` (dot segments and encoded slashes
-  are rejected, so the exception cannot reach the framework's own API).
+- Two narrow local exceptions: the bundled mock API (plain HTTP to exactly
+  `127.0.0.1:<APITF_PORT>` with a path under `/mock/api/`; dot segments and encoded slashes
+  are rejected, so it cannot reach the framework's own API), and opt-in local ports
+  (`localhost`, `127.0.0.1`, `[::1]` on a port allowed under *Settings*; never the
+  framework's own port). A request that starts on a public site is never allowed to redirect
+  into a local port - checked before each hop and again at connect time.
 - Redirects are not followed unless a test enables it; at most 5 are followed, every hop is
   checked again, standard 301/302/303/307/308 semantics apply, and credentials
   (Authorization, Cookie, API keys) are dropped when a redirect changes origin.
@@ -824,7 +867,8 @@ alerting; dependency scanning and a security review.
 | `Permission denied` when running `./run.sh` | Run `chmod +x run.sh` once, or start it with `bash run.sh`. |
 | `Port 5050 on 127.0.0.1 is already in use` | The app is probably already running in another terminal or in Docker. Stop it, or set `APITF_PORT=5051` in `.env`. |
 | "Bad request" when opening the dashboard through `http://0.0.0.0:5050`, a network IP or another host name | Open http://127.0.0.1:5050/ or http://localhost:5050/. Other `Host` names are rejected on purpose with `400 Bad Request` (DNS-rebinding protection, `APITF_TRUSTED_HOSTS`). |
-| A test is reported as `error` with "Host '...' is not in the target allowlist" | Add the host to `APITF_ALLOWED_TARGET_HOSTS` in `.env` and restart (only for APIs you are authorized to test). |
+| A test is reported as `error` with "Host '...' is not in the target allowlist" | Run it from *Quick test* and choose *Allow*, add it under *Settings*, or add it to `APITF_ALLOWED_TARGET_HOSTS` in `.env` and restart (only for APIs you are authorized to test). |
+| An API on `localhost` is blocked | Allow its port under *Settings → Local APIs*. Other local ports, your network and the framework's own port stay blocked by design. |
 | A test is blocked as a loopback, private or cloud metadata address | This is by design: such destinations are always blocked. Only the bundled mock API is allowed on the local machine. |
 | `Secret '...' is not configured` | Set the referenced `APITF_SECRET_*` variable in `.env` and restart the app. |
 | "The form has expired or is invalid (CSRF check failed)" | Reload the page. This happens after a restart because the session key is random per start unless `APITF_SECRET_KEY` is set. |
@@ -848,7 +892,7 @@ alerting; dependency scanning and a security review.
 | SQLite + SQLAlchemy | Zero setup; the ORM keeps queries parameterized and portable | Limited concurrent writes; not multi-user |
 | Synchronous runs | No Redis/Celery needed for a local tool | Long suites block one request; no live progress |
 | Executor separate from validators | Pure, unit-testable checks; new checks never touch network code | The captured response is held in memory (bounded by 1 MiB) |
-| Strict outbound policy | Safe by default | Your own localhost/LAN services cannot be targeted (only the mock API) |
+| Strict outbound policy, permission once per site | Safe by default, yet no `.env` edit to test a new API | One click per new website; local APIs need their port allowed; the LAN cannot be targeted |
 | Unique names | Readable reports, idempotent seeding by name | Names must be distinct |
 | Independent tests (no chaining) | Every test is repeatable on its own | A login token cannot be passed to the next test |
 | Mock API in the same process | One command, one port | The mock shares the app's server threads |
@@ -918,5 +962,5 @@ Design assumptions:
 - A background job queue with live progress, scheduled runs, and parallel execution with
   per-host concurrency limits.
 - User accounts and roles; Alembic migrations and PostgreSQL for teams.
-- An opt-in allowlist for specific local services and support for custom CA bundles.
+- Support for custom CA bundles.
 - Result trends and flaky-test detection.
