@@ -600,7 +600,7 @@ Conda environment.
 ## Running the automated tests
 
 ```bash
-./run.sh test                          # pytest: 324 tests (215 unit, 109 integration)
+./run.sh test                          # pytest: 327 tests (215 unit, 112 integration)
 ./run.sh lint                          # ruff check + ruff format --check
 ./run.sh demo                          # end-to-end check of the four demo suites
 docker compose run --rm app test       # the same tests inside the Docker image
@@ -816,7 +816,7 @@ alerting; dependency scanning and a security review.
 | `Could not create the Conda environment` | The first start downloads packages: check your internet connection (and proxy settings) and try again. |
 | `Permission denied` when running `./run.sh` | Run `chmod +x run.sh` once, or start it with `bash run.sh`. |
 | `Port 5050 on 127.0.0.1 is already in use` | The app is probably already running in another terminal or in Docker. Stop it, or set `APITF_PORT=5051` in `.env`. |
-| "Internal Server Error" when opening the dashboard through `http://0.0.0.0:5050`, a network IP or another host name | Open http://127.0.0.1:5050/ or http://localhost:5050/. Other `Host` names are rejected on purpose (DNS-rebinding protection, `APITF_TRUSTED_HOSTS`); the dashboard currently shows this rejection as a 500 error instead of a 400 (see [known issues](#limitations-and-known-issues)). |
+| "Bad request" when opening the dashboard through `http://0.0.0.0:5050`, a network IP or another host name | Open http://127.0.0.1:5050/ or http://localhost:5050/. Other `Host` names are rejected on purpose with `400 Bad Request` (DNS-rebinding protection, `APITF_TRUSTED_HOSTS`). |
 | A test is reported as `error` with "Host '...' is not in the target allowlist" | Add the host to `APITF_ALLOWED_TARGET_HOSTS` in `.env` and restart (only for APIs you are authorized to test). |
 | A test is blocked as a loopback, private or cloud metadata address | This is by design: such destinations are always blocked. Only the bundled mock API is allowed on the local machine. |
 | `Secret '...' is not configured` | Set the referenced `APITF_SECRET_*` variable in `.env` and restart the app. |
@@ -891,10 +891,6 @@ A few of these decisions in more detail:
   either setup (`run.sh` uses `shasum` when `sha256sum` is missing). On Windows, use Docker
   Desktop: the Docker setup is prepared for Windows (line endings, volumes, ports) but has not
   been run on a Windows machine yet. `./run.sh` itself needs bash (WSL on Windows).
-- **Known issue:** a dashboard request with a `Host` header that is not in
-  `APITF_TRUSTED_HOSTS` (for example opening `http://0.0.0.0:5050`) is rejected with
-  `500 Internal Server Error` instead of `400 Bad Request`, because the error page is rendered
-  without a URL adapter. The request is still refused; REST API requests correctly get `400`.
 
 Design assumptions:
 
@@ -910,7 +906,6 @@ Design assumptions:
 
 ## Future improvements
 
-- Fix the Host-header known issue (return `400` instead of `500` on dashboard pages).
 - Pass values between tests (for example a login token) and import tests from OpenAPI or
   Postman collections.
 - A background job queue with live progress, scheduled runs, and parallel execution with

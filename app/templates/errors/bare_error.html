@@ -1,0 +1,22 @@
+<!doctype html>
+{#- Fallback error page for requests Flask rejected before routing, for example an
+    untrusted Host header. No URL map is available then, so this page must not call
+    url_for(): every link is a fixed path on this server. -#}
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} &middot; API Testing Framework</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<main id="main" class="content">
+  <div class="card error-page">
+    <div class="error-code">{{ status }}</div>
+    <h1 class="mt-2">{{ title }}</h1>
+    <p class="muted mt-1">{{ message }}</p>
+    <p class="small muted">Open the dashboard at <code>http://127.0.0.1:5050/</code> or <code>http://localhost:5050/</code>.</p>
+  </div>
+</main>
+</body>
+</html>
