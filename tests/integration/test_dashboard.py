@@ -44,7 +44,7 @@ def test_seeded_pages_render(client, seeded):
 
 
 def test_dashboard_never_uses_inline_scripts_or_external_assets(client, seeded):
-    for page in ["/", "/test-cases/new", "/suites/1/edit", "/run"]:
+    for page in ["/", "/test-cases/new", "/suites/1/edit", "/run", "/quick-test", "/settings"]:
         html = client.get(page).get_data(as_text=True)
         assert "<script>" not in html and 'style="' not in html
         assert not re.search(r'(src|href)="https?://', html), page

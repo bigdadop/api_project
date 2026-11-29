@@ -1,0 +1,310 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf_field, field_error, status_badge %}
+{% block title %}Quick test{% endblock %}
+{% block heading %}Quick test{% endblock %}
+{% block subtitle %}<p class="subtitle">Paste a URL or a cURL command, choose what to check, and run. A website that tests have not called before asks for permission once.</p>{% endblock %}
+
+{% macro checkbox(name, label) -%}
+<label class="checkbox"><input type="checkbox" name="{{ name }}" value="on"{% if values.get(name) == "on" %} checked{% endif %}> {{ label }}</label>
+{%- endmacro %}
+
+{% block content %}
+{% set v = values %}
+{% for notice in notices %}
+<div class="callout mb-2 small" role="status">{{ notice }}</div>
+{% endfor %}
+{% if errors.get("__all__") %}
+<div class="alert alert-error mb-2" role="alert">{{ icon("alert") }}<div class="alert-body">{{ errors["__all__"] }}</div></div>
+{% endif %}
+
+<div class="grid grid-main-side">
+<div class="stack">
+{#- "#qt-result" makes the browser jump to the result after a run (no JavaScript needed);
+    when a response has no result (a preset, a validation error) the page stays at the top. #}
+<form method="post" action="{{ url_for('dashboard.quick_test_submit') }}#qt-result" class="stack" id="quick-test-form" data-loading="Running…" novalidate>
+  {{ csrf_field() }}
+  <input type="hidden" name="source" value="full">
+  <input type="hidden" name="last_run_id" value="{{ v.get('last_run_id', '') }}">
+  <input type="hidden" name="preset" value="{{ v.get('preset', '') }}">
+
+  {# --- Request ------------------------------------------------------------- #}
+  <section class="card" aria-label="Request">
+    <div class="card-body">
+      <div class="request-bar{% if errors.get('url') %} has-error{% endif %}">
+        <label class="sr-only" for="qt-method">Method</label>
+        <select class="select request-method" id="qt-method" name="method">
+          {% for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] %}<option{% if v.get('method') == method %} selected{% endif %}>{{ method }}</option>{% endfor %}
+        </select>
+        <label class="sr-only" for="qt-url">URL or cURL command</label>
+        <textarea class="input request-url" id="qt-url" name="url" rows="1" spellcheck="false" autocomplete="off" data-request-url
+                  placeholder="https://api.example.com/products/1  or paste a cURL command">{{ v.get('url', '') }}</textarea>
+        {#- The first submit button is the one Enter uses, so Run comes first. #}
+        <button class="btn btn-primary request-run" type="submit" name="action" value="run" data-run-button>{{ icon("play") }} <span class="btn-text">Run</span></button>
+      </div>
+      {{ field_error(errors, "url") }}
+      <p class="help mb-0" data-curl-hint data-default="Tip: Ctrl+Enter runs from anywhere in the form. A pasted cURL command is imported for you to review first.">Tip: Ctrl+Enter runs from anywhere in the form. A pasted cURL command is imported for you to review first.</p>
+    </div>
+  </section>
+
+  {# --- Permission (only after a run hit a site that is not allowed yet) ------ #}
+  {% if blocked %}
+  <section class="card consent" aria-labelledby="consent-title" role="alert">
+    <div class="card-body">
+      <h2 id="consent-title">{{ icon("shield") }} Allow <span class="mono">{{ blocked.host }}</span>?</h2>
+      <p class="mt-1">
+        {% if blocked.after_redirects %}The request was redirected to <span class="mono break">{{ blocked.url }}</span>. {% endif %}
+        Tests have not called <strong>{{ blocked.host }}</strong> before. Only allow websites you are allowed to test.
+        Your answer is remembered; you can remove it in <a href="{{ url_for('dashboard.settings_page') }}#sites">Settings</a>.
+      </p>
+      <input type="hidden" name="allow_host" value="{{ blocked.host }}">
+      <input type="hidden" name="allow_port" value="{{ blocked.port if blocked.port not in (80, 443) else '' }}">
+      <div class="row">
+        <button class="btn btn-primary" type="submit" name="action" value="allow">{{ icon("check") }} Allow {{ blocked.host }} and run</button>
+        <button class="btn" type="submit" name="action" value="allow-subdomains">Allow it and its subdomains, and run</button>
+      </div>
+      <p class="help mb-0">Internal network, loopback and cloud metadata addresses stay blocked even for allowed sites.</p>
+    </div>
+  </section>
+  {% elif local_block %}
+  <div class="callout warning small">
+    <strong>Local APIs are blocked by default.</strong> To test an API on this computer, allow port {{ local_block }} in
+    <a href="{{ url_for('dashboard.settings_page') }}#local-apis">Settings &rarr; Local APIs</a>, then run again.
+  </div>
+  {% endif %}
+
+  {# --- What to test -------------------------------------------------------- #}
+  <section class="card" aria-labelledby="checks-title">
+    <div class="card-header">
+      <div>
+        <h2 id="checks-title">What to test</h2>
+        <p class="muted small">A preset fills in the checks below; you can still change any of them.</p>
+      </div>
+    </div>
+    <div class="card-body preset-row" role="group" aria-label="Presets">
+      {% for key, preset in presets.items() %}
+      <button type="submit" name="action" value="preset:{{ key }}" class="preset{% if v.get('preset') == key %} is-active{% endif %}" aria-pressed="{{ 'true' if v.get('preset') == key else 'false' }}">
+        <span class="preset-name">{{ preset.label }}</span>
+        <span class="preset-hint">{{ preset.hint }}</span>
+      </button>
+      {% endfor %}
+    </div>
+    <div class="card-body checks">
+      {{ field_error(errors, "checks") }}
+      <div class="check-row">
+        {{ checkbox("check_status", "Status code is") }}
+        <input class="input input-sm" name="status" value="{{ v.get('status', '') }}" aria-label="Expected status" placeholder="2xx, 200, 404">
+        {{ field_error(errors, "status") }}
+      </div>
+      <div class="check-row">
+        {{ checkbox("check_time", "Responds within") }}
+        <span class="input-unit"><input class="input input-sm" name="time_ms" value="{{ v.get('time_ms', '') }}" inputmode="decimal" aria-label="Maximum response time in milliseconds"> ms</span>
+        {{ field_error(errors, "time_ms") }}
+      </div>
+      <div class="check-row">
+        {{ checkbox("check_contains", "Body contains text") }}
+        <input class="input" name="contains_text" value="{{ v.get('contains_text', '') }}" aria-label="Text the body must contain" placeholder="e.g. Google">
+        {{ field_error(errors, "contains_text") }}
+      </div>
+      <div class="check-row">
+        {{ checkbox("check_not_contains", "Body does not contain") }}
+        <input class="input" name="not_contains_text" value="{{ v.get('not_contains_text', '') }}" aria-label="Text the body must not contain" placeholder="e.g. error">
+        {{ field_error(errors, "not_contains_text") }}
+      </div>
+      <div class="check-row">
+        {{ checkbox("check_header", "Header") }}
+        <input class="input input-sm" name="header_name" value="{{ v.get('header_name', '') }}" aria-label="Header name" placeholder="Location">
+        <span class="muted small">contains</span>
+        <input class="input" name="header_contains" value="{{ v.get('header_contains', '') }}" aria-label="Text the header must contain" placeholder="(empty: header just exists)">
+        {{ field_error(errors, "header_name") }}
+      </div>
+      <div class="check-row">
+        {{ checkbox("check_security", "Security headers present") }}
+        <span class="muted small">{{ security_headers | join(", ") }}</span>
+      </div>
+      <div class="check-row">
+        {{ checkbox("check_json", "Response is JSON") }}
+        <span class="muted small">Content-Type contains "json"</span>
+      </div>
+      <div class="check-row check-row-block">
+        {{ checkbox("check_fields", "JSON fields") }}
+        <textarea class="textarea code" name="body_fields" rows="3" data-json="object" id="qt-fields" aria-label="JSON field checks" placeholder='{"id": 1, "price": {"gt": 0}}'>{{ v.get('body_fields', '') }}</textarea>
+        <div class="json-status" id="qt-fields-status"></div>
+        {{ field_error(errors, "body_fields") }}
+      </div>
+      <div class="check-row check-row-block">
+        <div class="field-tools">
+          {{ checkbox("check_schema", "Matches a JSON Schema") }}
+          <button class="btn btn-sm btn-ghost" type="submit" name="action" value="schema"{% if not v.get('last_run_id') %} disabled title="Run the request first"{% endif %}>Generate from last response</button>
+        </div>
+        <textarea class="textarea code" name="json_schema" rows="4" data-json="schema" id="qt-schema" aria-label="JSON Schema" placeholder="Run once, then generate the schema from the response">{{ v.get('json_schema', '') }}</textarea>
+        <div class="json-status" id="qt-schema-status"></div>
+        {{ field_error(errors, "json_schema") }}
+      </div>
+    </div>
+  </section>
+
+  {# --- Request options ----------------------------------------------------- #}
+  <details class="card options"{% if errors.get('headers') or errors.get('query_params') or errors.get('body') or errors.get('timeout_seconds') or v.get('headers') or v.get('query_params') or v.get('body_mode', 'none') != 'none' or v.get('auth_type', 'none') != 'none' %} open{% endif %}>
+    <summary class="card-header"><h2>Request options</h2><span class="muted small">Params &middot; Headers &middot; Body &middot; Auth &middot; Settings</span></summary>
+    <div class="card-body form-grid">
+      <div class="field{% if errors.get('query_params') %} has-error{% endif %}">
+        <label for="qt-query">Query parameters <span class="label-hint">(name=value per line)</span></label>
+        <textarea class="textarea code" id="qt-query" name="query_params" rows="3">{{ v.get('query_params', '') }}</textarea>
+        {{ field_error(errors, "query_params") }}
+      </div>
+      <div class="field{% if errors.get('headers') %} has-error{% endif %}">
+        <label for="qt-headers">Headers <span class="label-hint">(Name: value per line)</span></label>
+        <textarea class="textarea code" id="qt-headers" name="headers" rows="3" placeholder="Accept: application/json">{{ v.get('headers', '') }}</textarea>
+        {{ field_error(errors, "headers") }}
+      </div>
+      <div class="field full{% if errors.get('body') %} has-error{% endif %}">
+        <span class="label">Body</span>
+        <div class="radio-row">
+          {% for mode, label in [("none", "No body"), ("json", "JSON"), ("text", "Raw text")] %}
+          <label><input type="radio" name="body_mode" value="{{ mode }}"{% if v.get('body_mode', 'none') == mode %} checked{% endif %}> {{ label }}</label>
+          {% endfor %}
+        </div>
+        <div id="body-field">
+          <textarea class="textarea code" id="body" name="body" rows="4" aria-label="Request body">{{ v.get('body', '') }}</textarea>
+          <div class="json-status" id="body-status"></div>
+        </div>
+        {{ field_error(errors, "body") }}
+      </div>
+      <div class="field">
+        <label for="qt-auth">Auth <span class="label-hint">(one-time, never saved)</span></label>
+        <select class="select" id="qt-auth" name="auth_type" data-auth-type>
+          {% for value, label in [("none", "None"), ("bearer", "Bearer token"), ("basic", "Username and password"), ("header", "API key header")] %}
+          <option value="{{ value }}"{% if v.get('auth_type', 'none') == value %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <div class="auth-fields mt-1" data-auth-for="bearer">
+          <input class="input" type="password" name="auth_token" value="{{ v.get('auth_token', '') }}" aria-label="Bearer token" placeholder="Token" autocomplete="off">
+        </div>
+        <div class="auth-fields mt-1 row" data-auth-for="basic">
+          <input class="input" name="auth_user" value="{{ v.get('auth_user', '') }}" aria-label="Username" placeholder="Username" autocomplete="off">
+          <input class="input" type="password" name="auth_password" value="{{ v.get('auth_password', '') }}" aria-label="Password" placeholder="Password" autocomplete="off">
+        </div>
+        <div class="auth-fields mt-1 row" data-auth-for="header">
+          <input class="input" name="auth_header_name" value="{{ v.get('auth_header_name', 'X-API-Key') }}" aria-label="Header name">
+          <input class="input" type="password" name="auth_header_value" value="{{ v.get('auth_header_value', '') }}" aria-label="API key" placeholder="Key" autocomplete="off">
+        </div>
+        <div class="help">Hidden in history, reports and logs like any secret. To keep a credential, store it in <code>.env</code> as <code>APITF_SECRET_...</code> and use an environment.</div>
+      </div>
+      <div class="field">
+        <span class="label">Settings</span>
+        <label class="checkbox"><input type="checkbox" name="follow_redirects" value="on"{% if v.get('follow_redirects') == 'on' %} checked{% endif %}> Follow redirects (every new site still asks first)</label>
+        <div class="row mt-1">
+          <label class="small" for="qt-timeout">Timeout</label>
+          <span class="input-unit"><input class="input input-sm" id="qt-timeout" name="timeout_seconds" value="{{ v.get('timeout_seconds', '') }}" inputmode="decimal"> s</span>
+          <label class="small" for="qt-repeat">Repeat</label>
+          <select class="select input-sm" id="qt-repeat" name="repeat">
+            {% for n in repeat_choices %}<option value="{{ n }}"{% if v.get('repeat', '1') == n | string %} selected{% endif %}>{{ n }}&times;</option>{% endfor %}
+          </select>
+        </div>
+        {{ field_error(errors, "timeout_seconds") }}
+        <label class="small mt-1 label" for="qt-env">Environment <span class="label-hint">(for {{ '{{' }}placeholders{{ '}}' }})</span></label>
+        <select class="select" id="qt-env" name="environment_id">
+          <option value="">None</option>
+          {% for env in environments %}<option value="{{ env.id }}"{% if v.get('environment_id') == env.id | string %} selected{% endif %}>{{ env.name }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+  </details>
+
+  {% if run %}
+  <section class="card" aria-label="Save">
+    <div class="card-body toolbar mb-0">
+      <div class="field grow">
+        <label for="qt-save-name">Keep this check as a test case</label>
+        <input class="input" id="qt-save-name" name="save_name" value="{{ v.get('save_name', '') }}" placeholder="{{ run.target_name }}">
+        {{ field_error(errors, "save_name") }}
+      </div>
+      <button class="btn" type="submit" name="action" value="save">{{ icon("plus") }} Save as test case</button>
+    </div>
+  </section>
+  {% endif %}
+</form>
+
+{# --- Result ----------------------------------------------------------------- #}
+{% if run and result %}
+<section class="stack result-anchor" id="qt-result" aria-labelledby="qt-result-title">
+  <div class="card result-hero result-hero-{{ run.status }}">
+    <div class="card-body">
+      <div class="result-hero-main">
+        <h2 id="qt-result-title" class="sr-only">Result</h2>
+        {{ status_badge(run.status) }}
+        {% set resp = result.response_snapshot %}
+        {% if resp %}
+          <span class="hero-fact"><strong>{{ resp.status_code }}</strong> {{ resp.reason }}</span>
+          <span class="hero-fact">{{ result.response_time_ms | ms }}</span>
+          <span class="hero-fact">{{ resp.size_bytes }} bytes</span>
+          {% if resp.content_type %}<span class="hero-fact mono small">{{ resp.content_type.split(';')[0] }}</span>{% endif %}
+        {% elif result.error_code %}
+          <span class="hero-fact"><code>{{ result.error_code }}</code></span>
+        {% endif %}
+        <span class="spacer"></span>
+        <a class="btn btn-sm" href="{{ url_for('dashboard.run_detail', run_id=run.id) }}">Run #{{ run.id }}</a>
+        {% if curl %}<button class="btn btn-sm hidden" type="button" data-js-only data-copy="qt-curl">{{ icon("copy") }} Copy as cURL</button>{% endif %}
+      </div>
+      {% if resp and resp.redirects %}
+      <p class="small muted mt-1 mb-0">Final URL after {{ resp.redirects | length }} redirect{{ '' if resp.redirects | length == 1 else 's' }}: <span class="mono break">{{ resp.final_url }}</span></p>
+      {% endif %}
+      {% if curl %}<pre class="hidden" id="qt-curl">{{ curl }}</pre>{% endif %}
+    </div>
+  </div>
+
+  {% if timing %}
+  <div class="grid grid-4">
+    <div class="card stat"><div class="stat-label">Runs</div><div class="stat-value">{{ timing.count }}</div><div class="stat-meta">{{ timing.passed }} passed</div></div>
+    <div class="card stat"><div class="stat-label">Fastest</div><div class="stat-value">{{ timing.min | ms }}</div></div>
+    <div class="card stat"><div class="stat-label">Average</div><div class="stat-value">{{ timing.avg | ms }}</div></div>
+    <div class="card stat"><div class="stat-label">Slowest</div><div class="stat-value">{{ timing.max | ms }}</div></div>
+  </div>
+  {% endif %}
+
+  <div>
+    {#- A single result opens straight away; a speed test opens only failures. #}
+    {% with hide_permission_hint=true, open_all=(run.results | length == 1) %}
+    {% for result in run.results %}{% include "runs/_result.html" %}{% endfor %}
+    {% endwith %}
+  </div>
+</section>
+{% endif %}
+</div>
+
+{# --- Side column ------------------------------------------------------------ #}
+<aside class="stack" aria-label="Quick test help">
+  <section class="card" aria-labelledby="recent-title">
+    <div class="card-header"><h2 id="recent-title">Recent quick tests</h2></div>
+    {% if recent %}
+    <div class="card-body flush">
+      <table class="table table-compact">
+        <tbody>
+        {% for item in recent %}
+          <tr>
+            <td><a class="cell-title" href="{{ url_for('dashboard.run_detail', run_id=item.id) }}">#{{ item.id }}</a></td>
+            <td><div class="cell-sub break">{{ item.target_name | replace("Quick test: ", "") | truncate(48) }}</div></td>
+            <td>{{ status_badge(item.status) }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="card-body muted small">Your quick tests will appear here and in Run history.</div>
+    {% endif %}
+  </section>
+  <section class="card" aria-labelledby="how-title">
+    <div class="card-header"><h2 id="how-title">{{ icon("shield") }} How sites are allowed</h2></div>
+    <div class="card-body small">
+      <ul class="rules-list">
+        <li>A website tests have not called before asks once; the answer is remembered in <a href="{{ url_for('dashboard.settings_page') }}">Settings</a>.</li>
+        <li>Redirects are followed, and every new site in a redirect asks again.</li>
+        <li>APIs on this computer need their port allowed under Local APIs.</li>
+        <li>Internal network and cloud metadata addresses are always blocked.</li>
+      </ul>
+    </div>
+  </section>
+</aside>
+</div>
+{% endblock %}

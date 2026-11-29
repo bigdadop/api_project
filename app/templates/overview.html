@@ -9,6 +9,24 @@
 {% endblock %}
 
 {% block content %}
+<form class="card quick-bar mb-2" method="post" action="{{ url_for('dashboard.quick_test_submit') }}#qt-result" data-loading="Running…" aria-labelledby="quick-bar-title">
+  {{ csrf_field() }}
+  <div class="card-body">
+    <h2 id="quick-bar-title" class="quick-bar-title">{{ icon("bolt") }} Test any API</h2>
+    <div class="request-bar mt-1">
+      <label class="sr-only" for="qb-method">Method</label>
+      <select class="select request-method" id="qb-method" name="method">
+        {% for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] %}<option>{{ method }}</option>{% endfor %}
+      </select>
+      <label class="sr-only" for="qb-url">URL or cURL command</label>
+      <textarea class="input request-url" id="qb-url" name="url" rows="1" spellcheck="false" autocomplete="off" data-request-url required
+                placeholder="Paste a URL or a cURL command, e.g. https://www.google.com"></textarea>
+      <button class="btn btn-primary request-run" type="submit" name="action" value="run" data-run-button>{{ icon("play") }} <span class="btn-text">Run</span></button>
+    </div>
+    <p class="help mb-0">Checks that the status is 2xx and the reply arrives within 1 s. Choose other checks on the <a href="{{ url_for('dashboard.quick_test') }}">Quick test</a> page.</p>
+  </div>
+</form>
+
 {% if stats.test_cases == 0 %}
 <div class="callout mb-2">
   <h3>Get started</h3>
