@@ -466,3 +466,100 @@ pre.code.short { max-height: 220px; }
   .kv { grid-template-columns: minmax(0, 1fr); }
   .kv dt { margin-top: 0.4rem; }
 }
+
+/* ---- Top bar ------------------------------------------------------------
+   Elements marked .js-only need JavaScript; html.js is set by theme.js before
+   the first paint, so they never flicker. Without JavaScript every page still
+   works with the plain layout above. */
+
+html:not(.js) .js-only { display: none !important; }
+.topbar {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: 0.5rem;
+  height: 56px; padding: 0 2rem;
+  background: var(--topbar-bg);
+  -webkit-backdrop-filter: saturate(1.4) blur(10px);
+  backdrop-filter: saturate(1.4) blur(10px);
+  border-bottom: 1px solid var(--border);
+}
+.topbar-title { font-weight: 650; font-size: 0.95rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar-actions { margin-left: auto; display: flex; align-items: center; gap: 0.5rem; }
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 36px; height: 36px; padding: 0; border-radius: 8px; border: 1px solid transparent;
+  background: transparent; color: var(--text-muted); cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.icon-btn:hover { background: var(--surface-2); border-color: var(--border); color: var(--text); }
+.icon-btn .icon { width: 19px; height: 19px; }
+.theme-icon { display: none; }
+html[data-theme-choice="system"] .theme-icon-system,
+html[data-theme-choice="light"] .theme-icon-light,
+html[data-theme-choice="dark"] .theme-icon-dark { display: inline-flex; }
+.drawer-backdrop[hidden] { display: none; }
+
+/* ---- Desktop: sidebar collapses to icons -------------------------------- */
+
+@media (min-width: 901px) {
+  .only-mobile { display: none !important; }
+  .app { transition: grid-template-columns 0.22s var(--ease); }
+  html.sidebar-collapsed .app { grid-template-columns: 76px minmax(0, 1fr); }
+  html.sidebar-collapsed .sidebar { padding-left: 0.6rem; padding-right: 0.6rem; }
+  html.sidebar-collapsed .brand { justify-content: center; padding-left: 0; padding-right: 0; }
+  /* Labels are hidden visually but stay readable by screen readers; the links keep
+     their title attribute as a hover tooltip. */
+  html.sidebar-collapsed .brand-name,
+  html.sidebar-collapsed .nav-label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  html.sidebar-collapsed .nav a { justify-content: center; padding-left: 0; padding-right: 0; }
+  html.sidebar-collapsed .nav-section {
+    height: 1px; padding: 0; margin: 0.65rem 0.5rem; overflow: hidden; color: transparent;
+    background: rgb(255 255 255 / 0.1);
+  }
+  html.sidebar-collapsed .sidebar-footer { display: none; }
+}
+
+/* ---- Phones: the sidebar becomes a slide-in drawer (JavaScript only) ---- */
+
+@media (max-width: 900px) {
+  .only-desktop { display: none !important; }
+  .topbar { padding: 0 1rem; }
+  html.js .sidebar {
+    position: fixed; top: 0; bottom: 0; left: 0; z-index: 40;
+    width: min(280px, 85vw); height: 100%;
+    flex-direction: column; align-items: stretch; gap: 0;
+    padding: 1.25rem 0.85rem; overflow-x: hidden; overflow-y: auto;
+    box-shadow: var(--shadow-lg);
+    /* visibility keeps the closed drawer out of the keyboard Tab order */
+    transform: translateX(-100%); visibility: hidden;
+    transition: transform 0.24s var(--ease), visibility 0s linear 0.24s;
+  }
+  html.js.drawer-open .sidebar { transform: none; visibility: visible; transition: transform 0.24s var(--ease); }
+  html.js .brand { padding: 0 0.5rem 1.25rem; }
+  html.js .brand-name small, html.js .nav-section, html.js .sidebar-footer { display: block; }
+  html.js .nav { flex-direction: column; }
+  .drawer-backdrop { position: fixed; inset: 0; z-index: 30; background: rgb(2 6 23 / 0.55); }
+  html.drawer-open { overflow: hidden; }
+}
+@media (max-width: 560px) {
+  .hide-narrow { display: none; }
+}
+
+/* ---- Toast messages (JavaScript only) -----------------------------------
+   Without JavaScript the messages stay as banners at the top of the page.
+   Success and info toasts hide after a few seconds; errors and warnings stay
+   until dismissed. */
+
+html.js .flash-list {
+  /* bottom right: never covers the page title or its action buttons */
+  position: fixed; bottom: 1rem; right: 1rem; z-index: 50;
+  width: min(380px, calc(100vw - 2rem)); margin: 0;
+}
+html.js .flash-list .alert {
+  background: var(--surface); border: 1px solid var(--border); border-left: 4px solid currentColor;
+  box-shadow: var(--shadow-lg); animation: toast-in 0.24s var(--ease) both;
+}
+html.js .flash-list .alert.is-leaving { animation: toast-out 0.2s ease forwards; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+@keyframes toast-out { to { opacity: 0; transform: translateX(16px); } }
