@@ -55,6 +55,17 @@ def test_missing_pages_render_html_404(client):
     assert "Run 12345 was not found" in response.get_data(as_text=True)
 
 
+@pytest.mark.parametrize("page", ["/", "/runs", "/no-such-page"])
+def test_untrusted_host_header_gets_a_400_page_not_a_500(client, page):
+    # Flask rejects the Host before it can build URLs, so the error page must not need url_for().
+    response = client.get(page, headers={"Host": "evil.example"})
+    assert response.status_code == 400
+    assert response.mimetype == "text/html"
+    html = response.get_data(as_text=True)
+    assert "Bad request" in html
+    assert "<script>" not in html and 'style="' not in html
+
+
 # -- CSRF -----------------------------------------------------------------------------
 
 

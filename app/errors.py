@@ -14,6 +14,7 @@ import logging
 from typing import Any
 
 from flask import Flask, jsonify, render_template, request
+from flask.globals import request_ctx
 from werkzeug.exceptions import HTTPException
 
 logger = logging.getLogger(__name__)
@@ -109,6 +110,7 @@ def register_error_handlers(app: Flask) -> None:
 
 def _error_page(status: int, message: str):
     titles = {400: "Bad request", 404: "Page not found", 405: "Method not allowed", 500: "Something went wrong"}
-    return render_template(
-        "errors/error.html", status=status, title=titles.get(status, "Error"), message=message
-    ), status
+    # A request rejected before routing (e.g. an untrusted Host header) has no URL
+    # adapter, so templates that call url_for() would crash; use the standalone page.
+    template = "errors/error.html" if request_ctx.url_adapter is not None else "errors/bare_error.html"
+    return render_template(template, status=status, title=titles.get(status, "Error"), message=message), status
