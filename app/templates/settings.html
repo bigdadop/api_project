@@ -109,4 +109,28 @@
     </div>
   </section>
 </div>
+
+<section class="card mt-3" id="ai" aria-labelledby="ai-title">
+  <div class="card-header">
+    <div>
+      <h2 id="ai-title">{{ icon("sparkle") }} AI assistant</h2>
+      <p class="muted small">Explains failed tests and turns plain-English descriptions into checks, with a free model running on this computer. Nothing is sent to the internet.</p>
+    </div>
+    <span class="badge {{ 'badge-passed' if ai_detail.ready else ('badge-neutral' if not ai_detail.enabled else 'badge-error') }}">{{ 'ready' if ai_detail.ready else ('off' if not ai_detail.enabled else 'not ready') }}</span>
+  </div>
+  <div class="card-body">
+    <dl class="kv">
+      <dt>Status</dt><dd>{% if ai_detail.ready %}Ready{% if ai_detail.processor %}, model loaded on the <strong>{{ ai_detail.processor }}</strong>{% else %}; the model loads on first use{% endif %}{% else %}{{ ai_detail.message }}{% endif %}</dd>
+      <dt>Model</dt><dd><code>{{ ai_detail.model }}</code>{% if ai_detail.enabled and ai_detail.reachable %} &middot; {{ "installed" if ai_detail.model_installed else "not installed" }}{% endif %}</dd>
+      <dt>Ollama</dt><dd><code>{{ ai_base_url }}</code>{% if ai_detail.version %} &middot; version {{ ai_detail.version }}{% if not ai_detail.version_ok %} (0.31.2 or newer needed){% endif %}{% endif %}</dd>
+      <dt>Privacy</dt><dd>Only data that is already redacted (as stored in the history) is sent to the model. Its answers are suggestions shown as text; they never run or save anything.</dd>
+    </dl>
+    {% if not ai_detail.ready %}
+    <ol class="small mt-2 mb-0 rules-list">
+      <li>Install Ollama 0.31.2 or newer (<code>ollama.com</code>) and run <code>ollama pull {{ ai_detail.model }}</code>.</li>
+      <li>Set <code>APITF_AI_ENABLED=true</code> in <code>.env</code> (optional: <code>APITF_AI_MODEL</code>, <code>APITF_AI_BASE_URL</code>) and restart the app.</li>
+    </ol>
+    {% endif %}
+  </div>
+</section>
 {% endblock %}

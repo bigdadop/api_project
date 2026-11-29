@@ -43,6 +43,10 @@ def test_values_are_parsed():
         {"APITF_MOCK_API_ENABLED": "maybe"},
         {"APITF_MAX_REDIRECTS": "50"},
         {"APITF_MAX_RESPONSE_BYTES": "10"},
+        {"APITF_AI_ENABLED": "sometimes"},
+        {"APITF_AI_BASE_URL": "ftp://127.0.0.1:11434"},
+        {"APITF_AI_BASE_URL": "http://user:pass@127.0.0.1:11434"},
+        {"APITF_AI_TIMEOUT_SECONDS": "1"},
     ],
 )
 def test_invalid_values_fail_fast(environ):

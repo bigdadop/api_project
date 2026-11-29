@@ -535,6 +535,36 @@ pre.code.short { max-height: 220px; }
 .library a { color: var(--text); }
 .library a strong { display: inline-block; min-width: 2.2rem; color: var(--primary); }
 
+/* ---- AI assistant -------------------------------------------------------- */
+
+.btn-ai { color: var(--ai); border-color: color-mix(in srgb, var(--ai) 45%, var(--border-strong)); background: var(--ai-soft); }
+.btn-ai:hover { color: var(--ai); border-color: var(--ai); background: var(--ai-soft); }
+.btn-ai[disabled] { opacity: 0.55; cursor: not-allowed; }
+.ai-pill {
+  display: inline-flex; align-items: center; gap: 0.35rem; height: 32px; padding: 0 0.65rem;
+  border-radius: 999px; font-size: 0.8rem; font-weight: 650; border: 1px solid var(--border);
+}
+.ai-pill:hover { text-decoration: none; border-color: var(--ai); }
+.ai-pill .icon { width: 16px; height: 16px; }
+.ai-ready { color: var(--ai); background: var(--ai-soft); }
+.ai-offline { color: var(--text-muted); background: var(--surface-2); }
+.ai-panel .help { margin: 0; }
+.ai-answer { border: 1px solid color-mix(in srgb, var(--ai) 35%, var(--border)); border-left: 4px solid var(--ai); border-radius: var(--radius-sm); background: var(--ai-soft); padding: 0.75rem 0.95rem; }
+.ai-answer-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; font-weight: 650; color: var(--ai); margin-bottom: 0.5rem; }
+.ai-answer-head .icon { width: 17px; height: 17px; }
+.ai-answer-head .muted { font-weight: 400; }
+.ai-answer .kv { font-size: 0.88rem; }
+.ai-thinking { display: inline-flex; align-items: center; gap: 0.5rem; color: var(--ai); font-size: 0.85rem; }
+.ai-thinking::before {
+  content: ""; width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.8s linear infinite;
+}
+.ai-draft { border-bottom: 1px solid var(--border); }
+.ai-draft .label { display: flex; align-items: center; gap: 0.4rem; }
+.ai-draft-row { display: flex; gap: 0.6rem; align-items: flex-start; }
+.ai-draft-row .textarea { min-height: 2.6rem; }
+@media (max-width: 560px) { .ai-draft-row { flex-direction: column; } }
+
 /* ---- Quick test ---------------------------------------------------------- */
 
 .request-bar { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) auto; gap: 0.5rem; align-items: start; }

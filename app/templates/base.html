@@ -52,6 +52,9 @@
       <button type="button" class="icon-btn js-only only-desktop" data-sidebar-toggle aria-controls="sidebar" aria-expanded="true" aria-label="Collapse sidebar">{{ icon("sidebar") }}</button>
       <div class="topbar-title">{{ self.title() }}</div>
       <div class="topbar-actions">
+        {% if ai is defined and ai.enabled %}
+        <a class="ai-pill ai-{{ 'ready' if ai.ready else 'offline' }}" href="{{ url_for('dashboard.settings_page') }}#ai" title="{{ ai.message or ('Local model ' ~ ai.model ~ (' on the ' ~ ai.processor if ai.processor else '')) }}">{{ icon("sparkle") }}<span class="hide-narrow">AI: {{ ai.label }}</span></a>
+        {% endif %}
         <button type="button" class="icon-btn js-only theme-toggle" data-theme-toggle aria-label="Colour theme: follow system">
           <span class="theme-icon theme-icon-system">{{ icon("monitor") }}</span>
           <span class="theme-icon theme-icon-light">{{ icon("sun") }}</span>

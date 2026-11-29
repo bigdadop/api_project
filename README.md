@@ -87,6 +87,10 @@ application.
 - **Dashboard** (Flask + Jinja, local CSS/JS, no Node.js): an overview with trend charts,
   Quick test, test cases, suites, environments, run tests, run history, run details,
   reports and settings; light and dark themes; works on phones.
+- **Optional AI assistant** (off by default): a free local model (Qwen3.5-4B via Ollama,
+  on the GPU when available) explains failed tests and turns a plain-English description
+  into Quick test checks. Only already-redacted data is sent; answers are shown as text
+  and never run or save anything.
 - **Trends and insights**: pass rate, results and response time (average and 95th
   percentile) per run, slowest endpoints and flaky tests over the last 10, 30 or 90 runs,
   with the change against the runs before. Every chart can also be read as a table.
@@ -114,6 +118,7 @@ application.
 | Response validation | jsonschema 4.26 (JSON Schema draft 2020-12) |
 | API documentation | OpenAPI 3.1 document + Swagger UI 5.33.1 (vendored, served locally) |
 | Configuration | `.env` file loaded with python-dotenv |
+| AI assistant (optional) | Ollama 0.31.2+ serving Qwen3.5-4B (Apache-2.0) locally; called with `requests` |
 | Tests and code quality | pytest 9.1, ruff 0.16 |
 | Environment management | Conda (`environment.yml`); micromamba inside the Docker image |
 | Containers | Docker and Docker Compose (optional) |
@@ -288,6 +293,9 @@ on the first start and is **git-ignored** (never commit it). Restart the app aft
 | `APITF_TRUSTED_HOSTS` | `127.0.0.1,localhost` | Accepted `Host` headers |
 | `APITF_DATABASE_URL`, `APITF_REPORTS_DIR` | `instance/apitf.sqlite3`, `reports/` | Storage locations |
 | `APITF_LOG_LEVEL` | `INFO` | Logging level |
+| `APITF_AI_ENABLED` | `false` | Turn on the optional AI assistant |
+| `APITF_AI_BASE_URL`, `APITF_AI_MODEL` | `http://127.0.0.1:11434`, `qwen3.5:4b` | Where Ollama listens and which model to use |
+| `APITF_AI_TIMEOUT_SECONDS` | `120` | Longest wait for one AI answer |
 
 **Testing a real API.** No website is allowed by default, so only the bundled mock API can
 be reached at first. There are two ways to allow an API you are authorized to test:
@@ -556,6 +564,32 @@ Redirects are followed by default here, and every new website in a redirect asks
 permission again. Credentials typed into *Auth* are used for one run only and are redacted
 like configured secrets. Quick tests are ad-hoc runs, so they also appear in *Run history*.
 
+**AI assistant (optional).** With the assistant turned on, a free model runs on your own
+computer; nothing goes to the internet and there is no API key or cost.
+
+- **✦ Explain this failure** on every failed or errored result (run details and Quick test):
+  the likely cause, how to fix it and what to check next. Each result is explained once and
+  the answer is kept.
+- **✦ Describe in English** in Quick test: "returns 200 within half a second and mentions
+  Google" fills in the checklist (also using the last response, if you ran one). You review
+  the checks; nothing runs until you press **Run**.
+- The top bar shows *AI: GPU / CPU / ready / offline*; *Settings → AI assistant* shows the
+  details and what is missing.
+
+Setup (once): install [Ollama](https://ollama.com) 0.31.2 or newer, run
+`ollama pull qwen3.5:4b` (3.3 GB), set `APITF_AI_ENABLED=true` in `.env` and restart. With
+an NVIDIA GPU and its driver installed, Ollama uses the GPU automatically; otherwise it runs
+on the CPU (slower). The Docker setup does not include Ollama; use `./run.sh` for the AI.
+
+Measured on the development laptop (Ryzen 5 6600H, RTX 3050 6 GB, Qwen3.5-4B fully on the
+GPU, about 4 of 6 GB used): 20 of 20 failed or blocked demo results got a complete
+explanation (median 3.4 s, first answer after loading about 4-10 s), and 10 of 10 test
+descriptions produced checks (median 2.8 s). The evaluation also found mistakes that are now
+handled: invented matcher names (`eq`) are mapped to the real ones or dropped, header
+requirements are kept out of body checks, and blocked requests are explained as stopped by
+the testing tool rather than by the API. The answers are suggestions: check them against the
+data shown next to them.
+
 **1. (Optional) Add an environment.** *Environments → New environment*: enter a name, a base
 URL, variables (one `name=value` per line) and secret references (one
 `name=APITF_SECRET_...` per line). The demo already includes "Local Mock API". A remote host
@@ -661,7 +695,7 @@ Conda environment.
 ## Running the automated tests
 
 ```bash
-./run.sh test                          # pytest: 446 tests (267 unit, 179 integration)
+./run.sh test                          # pytest: 469 tests (271 unit, 198 integration)
 ./run.sh lint                          # ruff check + ruff format --check
 ./run.sh demo                          # end-to-end check of the four demo suites
 docker compose run --rm app test       # the same tests inside the Docker image
@@ -843,6 +877,19 @@ to use on your own machine; they are not a complete production security boundary
   bodies are streamed and cut off above 1 MiB; there are no automatic retries (a POST is
   never sent twice).
 - Proxy variables and `.netrc` are ignored; remote `$ref`s in JSON Schemas are never fetched.
+
+**AI assistant**: `app/services/ai_assistant.py` (optional, off by default)
+
+- The model address comes only from `APITF_AI_BASE_URL` (operator configuration), never from
+  a test; proxies are ignored. It is a separate client, not the test executor.
+- Only data already stored in the redacted history is sent; one-time Quick test credentials
+  are added to the redactor for that run, so they never reach the model either.
+- Answers are forced into a small JSON shape (Ollama structured output), cut to a maximum
+  length, rendered as escaped text and inserted in the page with `textContent`. Response
+  bodies are marked as data in the prompt (prompt-injection hygiene), and the model cannot
+  trigger actions: drafted checks are validated and only fill the form.
+- One AI request at a time, with a timeout; the app works unchanged when the model is off or
+  unreachable.
 
 **Secrets and output safety**: `app/services/redaction.py`, `secret_store.py`
 

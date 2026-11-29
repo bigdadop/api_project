@@ -1,6 +1,6 @@
 {#- One test result: checks, request, response, redirect chain. Used by the run
     details page and by Quick test. Expects `result` in the context. -#}
-{% from "_macros.html" import icon, status_badge, method_badge %}
+{% from "_macros.html" import icon, status_badge, method_badge, csrf_field, ai_answer %}
 <details class="result result-{{ result.status }}" id="result-{{ result.position }}"{% if result.status != "passed" or open_all %} open{% endif %}>
   <summary>
     <span class="result-index">{{ result.position }}.</span>
@@ -23,6 +23,18 @@
     <div class="callout warning mb-2 small">
       <strong>{{ blocked.host }}</strong> is not allowed yet{% if blocked.after_redirects %} (the request was redirected to <span class="mono break">{{ blocked.url }}</span>){% endif %}.
       <a href="{{ url_for('dashboard.settings_page', host=blocked.host, port=blocked.port if blocked.port not in (80, 443) else None) }}#sites">Allow it in Settings</a> or run it from Quick test, which asks once.
+    </div>
+    {% endif %}
+    {% if result.status != "passed" and result.id and ai is defined and ai.enabled %}
+    {% set explanation = ai_explanation(result.id) %}
+    <div class="ai-panel mb-2" data-ai-panel>
+      {% if explanation %}{{ ai_answer(explanation) }}{% else %}
+      <form method="post" action="{{ url_for('dashboard.explain_result', result_id=result.id) }}" class="row" data-ai-explain>
+        {{ csrf_field() }}
+        <button class="btn btn-sm btn-ai" type="submit"{% if not ai.ready %} disabled{% endif %}>{{ icon("sparkle") }} Explain this failure</button>
+        <span class="help mt-0" data-ai-status>{% if ai.ready %}Asks the local model ({{ ai.model }}); only redacted data is sent.{% else %}{{ ai.message }}{% endif %}</span>
+      </form>
+      {% endif %}
     </div>
     {% endif %}
 
