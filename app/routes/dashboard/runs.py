@@ -95,7 +95,27 @@ def run_history():
 
 @dashboard_bp.get("/runs/<int:run_id>")
 def run_detail(run_id: int):
-    return render_template("runs/detail.html", run=history.get_run(run_id))
+    run = history.get_run(run_id)
+    return render_template("runs/detail.html", run=run, time_chart=response_time_chart(run))
+
+
+def response_time_chart(run) -> dict | None:
+    """Response time of each test in the run (static/js/charts.js), or None if there is nothing to compare."""
+    timed = [result for result in run.results if result.response_time_ms is not None]
+    if len(timed) < 2:
+        return None
+    slowest = max(timed, key=lambda result: result.response_time_ms)
+    return {
+        "type": "bars",
+        "labels": [str(result.position) for result in timed],
+        "titles": [f"{result.position}. {result.test_case_name}" for result in timed],
+        "unit": "ms",
+        "series": [{"label": "Response time", "color": "series-1", "values": [r.response_time_ms for r in timed]}],
+        "summary": (
+            f"Response time of {len(timed)} tests; slowest is {slowest.position}. {slowest.test_case_name} "
+            f"at {slowest.response_time_ms:.0f} ms."
+        ),
+    }
 
 
 @dashboard_bp.get("/reports")

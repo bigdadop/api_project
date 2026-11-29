@@ -1,6 +1,10 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, status_badge, ratio_bar, run_counts, empty_state, csrf_field, run_target_label %}
+{% from "_macros.html" import icon, status_badge, ratio_bar, run_counts, empty_state, csrf_field, run_target_label, sparkline, delta, chart_card %}
 {% block title %}Overview{% endblock %}
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.min.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}" defer></script>
+{% endblock %}
 {% block heading %}Overview{% endblock %}
 {% block subtitle %}<p class="subtitle">Define HTTP tests, run them against approved APIs and review every check. Everything runs locally.</p>{% endblock %}
 {% block actions %}
@@ -31,40 +35,91 @@
 <div class="callout mb-2">
   <h3>Get started</h3>
   <ol>
-    <li>Create an <a href="{{ url_for('dashboard.environment_new') }}">environment</a> with the base URL of an API you are authorized to test.</li>
-    <li>Add the host to <code>APITF_ALLOWED_TARGET_HOSTS</code> in <code>.env</code> (the bundled mock API needs no allowlisting).</li>
-    <li>Create a <a href="{{ url_for('dashboard.test_case_new') }}">test case</a>, group tests into a <a href="{{ url_for('dashboard.suite_new') }}">suite</a> and run it.</li>
+    <li>Try any API with the bar above: paste its URL and press Run. A new site asks for permission once.</li>
+    <li>Create an <a href="{{ url_for('dashboard.environment_new') }}">environment</a> for an API you are authorized to test, then a <a href="{{ url_for('dashboard.test_case_new') }}">test case</a>.</li>
+    <li>Group tests into a <a href="{{ url_for('dashboard.suite_new') }}">suite</a> and run it; the charts below fill up as you run.</li>
   </ol>
   <p class="mt-1 small">Want the demo data? Run <code>./run.sh reset</code> to restore the sample suites.</p>
 </div>
 {% endif %}
 
-<div class="grid grid-4">
-  <a class="card stat" href="{{ url_for('dashboard.test_case_list') }}">
-    <div class="stat-label">{{ icon("tests") }} Test cases</div>
-    <div class="stat-value">{{ stats.test_cases }}</div>
-    <div class="stat-meta">HTTP requests with expectations</div>
+{# --- Range filter (applies to the tiles and charts) ----------------------- #}
+<form class="filter-row" method="get" action="{{ url_for('dashboard.overview') }}" aria-label="Range of the charts">
+  <span class="muted small">Showing the last</span>
+  <div class="segmented" role="group" aria-label="Number of runs">
+    {% for n in windows %}
+    <a href="{{ url_for('dashboard.overview', window=n, suite=selected_suite.id if selected_suite else None) }}" class="{{ 'is-active' if n == window_size }}"{% if n == window_size %} aria-current="true"{% endif %}>{{ n }}</a>
+    {% endfor %}
+  </div>
+  <span class="muted small">runs of</span>
+  <input type="hidden" name="window" value="{{ window_size }}">
+  <label class="sr-only" for="suite-filter">Suite</label>
+  <select class="select input-sm suite-filter" id="suite-filter" name="suite" data-autosubmit>
+    <option value="">all runs (suites and quick tests)</option>
+    {% for suite in suites %}<option value="{{ suite.id }}"{% if selected_suite and selected_suite.id == suite.id %} selected{% endif %}>{{ suite.name }}</option>{% endfor %}
+  </select>
+  <noscript><button class="btn btn-sm" type="submit">Apply</button></noscript>
+</form>
+
+{# --- Headline numbers ------------------------------------------------------ #}
+{% set previous = "vs the " ~ window_size ~ " runs before" %}
+<div class="grid grid-4 kpis">
+  <a class="card stat kpi" href="{{ url_for('dashboard.run_history') }}">
+    <div class="stat-label">{{ icon("check") }} Pass rate</div>
+    {% if kpis.pass_rate is not none %}
+    <div class="stat-value"><span data-count="{{ kpis.pass_rate }}" data-decimals="1">{{ kpis.pass_rate }}</span><span class="stat-unit">%</span></div>
+    <div class="stat-meta">{{ delta(kpis.pass_rate_delta, " pts", "up", previous) or "of " ~ kpis.tests ~ " tests" }}</div>
+    {{ sparkline(points | map(attribute="pass_rate") | list) }}
+    {% else %}<div class="stat-value">&mdash;</div><div class="stat-meta">No runs yet</div>{% endif %}
   </a>
-  <a class="card stat" href="{{ url_for('dashboard.suite_list') }}">
-    <div class="stat-label">{{ icon("suites") }} Suites</div>
-    <div class="stat-value">{{ stats.suites }}</div>
-    <div class="stat-meta">Ordered groups of tests</div>
-  </a>
-  <a class="card stat" href="{{ url_for('dashboard.environment_list') }}">
-    <div class="stat-label">{{ icon("environments") }} Environments</div>
-    <div class="stat-value">{{ stats.environments }}</div>
-    <div class="stat-meta">Base URLs, variables, secret refs</div>
-  </a>
-  <a class="card stat" href="{{ url_for('dashboard.run_history') }}">
+  <a class="card stat kpi" href="{{ url_for('dashboard.run_history') }}">
     <div class="stat-label">{{ icon("history") }} Runs</div>
-    <div class="stat-value">{{ stats.runs }}</div>
-    <div class="stat-meta">
-      {% if stats.recent_pass_rate is not none %}
-        {{ stats.recent_pass_rate }}% of tests passed in the last {{ stats.recent_runs }} run{{ '' if stats.recent_runs == 1 else 's' }}
-      {% else %}No runs yet{% endif %}
-    </div>
+    <div class="stat-value"><span data-count="{{ kpis.runs }}">{{ kpis.runs }}</span></div>
+    <div class="stat-meta">{{ kpis.runs_passed }} fully passed &middot; {{ kpis.tests }} tests</div>
+    {{ sparkline(points | map(attribute="total") | list) }}
+  </a>
+  <a class="card stat kpi" href="#slowest-title">
+    <div class="stat-label">{{ icon("overview") }} Avg response time</div>
+    {% if kpis.avg_ms is not none %}
+    <div class="stat-value"><span data-count="{{ kpis.avg_ms | round | int }}">{{ kpis.avg_ms | round | int }}</span><span class="stat-unit">ms</span></div>
+    <div class="stat-meta">{{ delta(kpis.avg_ms_delta_pct, "%", "down", previous) or "per request" }}</div>
+    {{ sparkline(points | map(attribute="avg_ms") | list) }}
+    {% else %}<div class="stat-value">&mdash;</div><div class="stat-meta">No responses yet</div>{% endif %}
+  </a>
+  <a class="card stat kpi" href="#insights-title">
+    <div class="stat-label">{{ icon("alert") }} Flaky tests</div>
+    <div class="stat-value"><span data-count="{{ flaky | length }}">{{ flaky | length }}</span></div>
+    <div class="stat-meta">{% if flaky %}Switch between pass and fail{% else %}None in their last {{ 10 }} results{% endif %}</div>
   </a>
 </div>
+
+{# --- Charts ------------------------------------------------------------------ #}
+{% if points | length >= 2 %}
+<div class="grid grid-2 mt-3 charts">
+  {% call chart_card("chart-pass-rate", "Pass rate per run", charts.pass_rate, hint="Share of tests that passed in each run") %}
+    <table class="table table-compact"><thead><tr><th>Run</th><th>Target</th><th class="num">Pass rate</th></tr></thead><tbody>
+    {% for p in points %}<tr><td><a href="{{ url_for('dashboard.run_detail', run_id=p.id) }}">{{ p.label }}</a></td><td>{{ p.name }}</td><td class="num">{{ p.pass_rate if p.pass_rate is not none else "—" }}{{ "%" if p.pass_rate is not none }}</td></tr>{% endfor %}
+    </tbody></table>
+  {% endcall %}
+  {% call chart_card("chart-results", "Results per run", charts.results, legend=[{"color": "pass", "mark": "✓", "label": "Passed"}, {"color": "fail", "mark": "✗", "label": "Failed"}, {"color": "error", "mark": "⚠", "label": "Errors"}]) %}
+    <table class="table table-compact"><thead><tr><th>Run</th><th class="num">Passed</th><th class="num">Failed</th><th class="num">Errors</th></tr></thead><tbody>
+    {% for p in points %}<tr><td><a href="{{ url_for('dashboard.run_detail', run_id=p.id) }}">{{ p.label }}</a></td><td class="num">{{ p.passed }}</td><td class="num">{{ p.failed }}</td><td class="num">{{ p.errors }}</td></tr>{% endfor %}
+    </tbody></table>
+  {% endcall %}
+  {% call chart_card("chart-response-time", "Response time per run", charts.response_time, legend=[{"color": "series-1", "label": "Average"}, {"color": "series-2", "label": "95th percentile"}]) %}
+    <table class="table table-compact"><thead><tr><th>Run</th><th class="num">Average</th><th class="num">95th percentile</th></tr></thead><tbody>
+    {% for p in points %}<tr><td><a href="{{ url_for('dashboard.run_detail', run_id=p.id) }}">{{ p.label }}</a></td><td class="num">{{ p.avg_ms | ms }}</td><td class="num">{{ p.p95_ms | ms }}</td></tr>{% endfor %}
+    </tbody></table>
+  {% endcall %}
+  {% call chart_card("chart-slowest", "Slowest endpoints", charts.slowest, hint="Average response time in these runs, slowest first") %}
+    <table class="table table-compact"><thead><tr><th>Endpoint</th><th class="num">Average</th><th class="num">Slowest</th><th class="num">Calls</th></tr></thead><tbody>
+    {% for item in slowest %}<tr><td class="mono small break">{{ item.method }} {{ item.endpoint }}</td><td class="num">{{ item.avg_ms | ms }}</td><td class="num">{{ item.max_ms | ms }}</td><td class="num">{{ item.count }}</td></tr>{% endfor %}
+    </tbody></table>
+  {% endcall %}
+</div>
+{% elif points %}
+<div class="callout mt-3 small">Run one more test to see trends: charts need at least two runs{% if selected_suite %} of {{ selected_suite.name }}{% endif %}.</div>
+{% endif %}
 
 <div class="grid grid-main-side mt-3">
   <section class="card" aria-labelledby="recent-runs-title">
@@ -98,6 +153,38 @@
   </section>
 
   <div class="stack">
+    <section class="card" aria-labelledby="insights-title">
+      <div class="card-header">
+        <div>
+          <h2 id="insights-title">{{ icon("alert") }} Flaky tests</h2>
+          <p class="muted small">Saved tests whose last results keep switching between pass and fail.</p>
+        </div>
+      </div>
+      {% if flaky %}
+      <div class="card-body flush">
+        <table class="table table-compact">
+          <tbody>
+          {% for item in flaky %}
+            <tr>
+              <td>
+                <a class="cell-title" href="{{ url_for('dashboard.test_case_detail', case_id=item.test_case_id) }}">{{ item.name }}</a>
+                <div class="cell-sub">{{ item.flips }} switches in {{ item.results }} results &middot; {{ item.passed }} passed</div>
+              </td>
+              <td class="actions">
+                <span class="history-dots" role="img" aria-label="Oldest to newest: {{ item.history | join(', ') }}">
+                  {% for outcome in item.history %}<span class="dot {{ 'dot-pass' if outcome == 'passed' else 'dot-fail' }}"></span>{% endfor %}
+                </span>
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="card-body muted small">No flaky tests. A test shows up here when its last 10 results switch between pass and fail at least twice.</div>
+      {% endif %}
+    </section>
+
     <section class="card" aria-labelledby="quick-run-title">
       <div class="card-header">
         <div>
@@ -131,6 +218,15 @@
       {% else %}
         {{ empty_state("suites", "No suites", "Group test cases into a suite to run them together.", url_for('dashboard.suite_new'), "New suite") }}
       {% endif %}
+    </section>
+
+    <section class="card" aria-labelledby="library-title">
+      <div class="card-header"><h2 id="library-title">Library</h2></div>
+      <div class="card-body library">
+        <a href="{{ url_for('dashboard.test_case_list') }}"><strong>{{ stats.test_cases }}</strong> test cases</a>
+        <a href="{{ url_for('dashboard.suite_list') }}"><strong>{{ stats.suites }}</strong> suites</a>
+        <a href="{{ url_for('dashboard.environment_list') }}"><strong>{{ stats.environments }}</strong> environments</a>
+      </div>
     </section>
 
     <section class="card" aria-labelledby="policy-title">

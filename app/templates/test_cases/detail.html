@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, method_badge, status_badge, empty_state, csrf_field %}
+{% from "_macros.html" import icon, method_badge, status_badge, empty_state, csrf_field, sparkline %}
 {% block title %}{{ case.name }}{% endblock %}
 {% block breadcrumb %}<div class="breadcrumb"><a href="{{ url_for('dashboard.test_case_list') }}">Test cases</a> / #{{ case.id }}</div>{% endblock %}
 {% block heading %}{{ case.name }}{% endblock %}
@@ -82,7 +82,18 @@
 </div>
 
 <section class="card mt-3">
-  <div class="card-header"><h2>Recent results</h2></div>
+  <div class="card-header">
+    <h2>Recent results</h2>
+    {% if results | length >= 2 %}
+    {% set oldest_first = results | reverse | list %}
+    <div class="case-trend">
+      <span class="history-dots" role="img" aria-label="Oldest to newest: {{ oldest_first | map(attribute='status') | join(', ') }}">
+        {% for r in oldest_first %}<span class="dot {{ 'dot-pass' if r.status == 'passed' else 'dot-fail' }}"></span>{% endfor %}
+      </span>
+      <span class="case-spark" title="Response time, oldest to newest">{{ sparkline(oldest_first | map(attribute="response_time_ms") | list) }}</span>
+    </div>
+    {% endif %}
+  </div>
   {% if results %}
   <div class="table-wrap">
     <table class="table">
