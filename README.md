@@ -42,6 +42,7 @@ that is logged, stored or reported.
 - [Design decisions and trade-offs](#design-decisions-and-trade-offs)
 - [Limitations and known issues](#limitations-and-known-issues)
 - [Future improvements](#future-improvements)
+- [License](#license)
 
 ---
 
@@ -1040,3 +1041,12 @@ Design assumptions:
   per-host concurrency limits.
 - User accounts and roles; Alembic migrations and PostgreSQL for teams.
 - Support for custom CA bundles.
+
+## License
+
+This project is released under the [MIT License](LICENSE).
+
+Third-party components keep their own licenses: Swagger UI (Apache-2.0) and Chart.js (MIT)
+are vendored under `app/static/vendor/` with their license files. The optional AI model
+(Qwen3.5-4B, Apache-2.0) and Ollama (MIT) are not part of this repository; they are
+downloaded separately by whoever enables the AI assistant.
