@@ -218,7 +218,7 @@ The SQLite database is created at run time in `instance/` (git-ignored).
 
 | To run the app with... | You need | Works on |
 |------------------------|----------|----------|
-| Conda and `./run.sh` (option 1) | Git, [Conda](https://github.com/conda-forge/miniforge#install) (Miniforge recommended) and bash | Linux (tested); macOS should work but has not been tested; Windows through WSL (not tested) |
+| Conda and `./run.sh` (option 1) | Git, [Conda](https://github.com/conda-forge/miniforge#install) (Miniforge recommended) and bash | Linux (tested); Windows with Git Bash (tested in CI on a Windows virtual machine); macOS should work but has not been tested |
 | Docker (option 2) | Git and Docker with Compose v2.24 or newer ([Docker Desktop](https://docs.docker.com/desktop/) on Windows and macOS) | Linux (tested); Windows and macOS through Docker Desktop (not yet tested on a real machine) |
 
 Internet access is needed once, to download the packages on the first start. Neither option
@@ -702,7 +702,7 @@ Conda environment.
 ## Running the automated tests
 
 ```bash
-./run.sh test                          # pytest: 469 tests (271 unit, 198 integration)
+./run.sh test                          # pytest: 476 tests (271 unit, 205 integration)
 ./run.sh lint                          # ruff check + ruff format --check
 ./run.sh demo                          # end-to-end check of the four demo suites
 docker compose run --rm app test       # the same tests inside the Docker image
@@ -728,10 +728,11 @@ screens; see the pull request for v2.0.0).
   internet.
 - `tests/` contains the tests *of* the framework; `test_data/` contains the API tests run
   *by* the framework.
-- **CI** (`.github/workflows/ci.yml`) runs on every push and pull request with two jobs on
-  Ubuntu: `test` runs `./run.sh lint`, `./run.sh test` and `./run.sh demo` with Miniforge;
-  `docker` builds the image, runs the tests and the demo in containers and checks that the
-  started app reports healthy.
+- **CI** (`.github/workflows/ci.yml`) runs on every push and pull request with three jobs:
+  `test` runs `./run.sh lint`, `./run.sh test` and `./run.sh demo` with Miniforge on Ubuntu;
+  `windows` runs the same three commands on Windows (Conda and Git Bash); `docker` builds the
+  image on Ubuntu, runs the tests and the demo in containers and checks that the started app
+  reports healthy.
 
 ## Database and sample data
 
@@ -853,7 +854,8 @@ as designed. Earlier checks on the same machine also covered `run-suite` exit co
 with persistent data, a port change through `.env`, and a simulated Windows checkout (CRLF line
 endings in every file, no executable bit, a `.env` saved with a BOM and CRLF). For ARM64
 machines (Windows on ARM, Apple Silicon) `environment.yml` was resolved for `linux-aarch64`,
-but no ARM64 image was built. **Not yet run on a real Windows or macOS machine.**
+but no ARM64 image was built. **The Docker setup has not yet been run on a real Windows or
+macOS machine** (the Conda setup is tested on Windows in CI).
 
 ## Security model
 
@@ -1011,10 +1013,12 @@ A few of these decisions in more detail:
 - `matches` uses Python regular expressions on at most 10,000 characters without a timeout;
   a pathological pattern written by the operator can be slow.
 - TLS uses the default CA bundle; custom CA bundles and client certificates are not supported.
-- Tested on Ubuntu 24.04 with Conda 26.7 and with Docker Engine 29.7. macOS should work with
-  either setup (`run.sh` uses `shasum` when `sha256sum` is missing). On Windows, use Docker
-  Desktop: the Docker setup is prepared for Windows (line endings, volumes, ports) but has not
-  been run on a Windows machine yet. `./run.sh` itself needs bash (WSL on Windows).
+- Tested on Ubuntu 24.04 with Conda 26.7 and with Docker Engine 29.7, and on Windows in CI:
+  every push runs `./run.sh lint`, `test` and `demo` with Conda and Git Bash on a GitHub
+  Actions Windows virtual machine (all pass). That first Windows run found a real difference
+  - Windows words connection errors differently - which is now handled. Not yet tried: a
+  Windows PC with Docker Desktop, and macOS (`run.sh` uses `shasum` when `sha256sum` is
+  missing, so it should work).
 
 Design assumptions:
 
