@@ -126,7 +126,20 @@ def build_config(environ: Mapping[str, str] | None = None) -> dict[str, Any]:
         "STORED_BODY_LIMIT": 64 * 1024,  # characters of each response body kept in history
         "EXTRA_REDACT_KEYS": _list(environ, "APITF_REDACT_KEYS", []),
         "LOG_LEVEL": (_get(environ, "APITF_LOG_LEVEL") or "INFO").upper(),
+        # Optional AI assistant (a local model served by Ollama; see app/services/ai_assistant.py)
+        "AI_ENABLED": _bool(environ, "APITF_AI_ENABLED", False),
+        "AI_BASE_URL": _ai_base_url(environ),
+        "AI_MODEL": _get(environ, "APITF_AI_MODEL") or "qwen3.5:4b",
+        "AI_TIMEOUT_SECONDS": _number(environ, "APITF_AI_TIMEOUT_SECONDS", 120.0, minimum=5, maximum=600, cast=float),
     }
+
+
+def _ai_base_url(environ: Mapping[str, str]) -> str:
+    """Where Ollama listens. Only the operator sets this (never a test), and only http(s)."""
+    url = (_get(environ, "APITF_AI_BASE_URL") or "http://127.0.0.1:11434").rstrip("/")
+    if not url.startswith(("http://", "https://")) or "@" in url.split("//", 1)[1].split("/", 1)[0]:
+        raise ConfigError(f"APITF_AI_BASE_URL must be an http(s) URL without credentials, got {url!r}")
+    return url
 
 
 def mock_api_base_url(config: Mapping[str, Any]) -> str:

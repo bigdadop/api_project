@@ -88,6 +88,17 @@
       </button>
       {% endfor %}
     </div>
+    {% if ai.enabled %}
+    <div class="card-body ai-draft">
+      <label class="label" for="qt-ai">{{ icon("sparkle") }} Or describe the test in plain English</label>
+      <div class="ai-draft-row">
+        <textarea class="textarea" id="qt-ai" name="ai_description" rows="2" placeholder="e.g. returns 200 within half a second and the page mentions Google">{{ v.get('ai_description', '') }}</textarea>
+        <button class="btn btn-ai" type="submit" name="action" value="ai-draft"{% if not ai.ready %} disabled{% endif %}>{{ icon("sparkle") }} Suggest checks</button>
+      </div>
+      {{ field_error(errors, "ai_description") }}
+      <p class="help mb-0">{% if ai.ready %}The local model ({{ ai.model }}) fills in the checks below{% if v.get('last_run_id') %}, also looking at the last response{% endif %}. Nothing runs until you press Run.{% else %}{{ ai.message }}{% endif %}</p>
+    </div>
+    {% endif %}
     <div class="card-body checks">
       {{ field_error(errors, "checks") }}
       <div class="check-row">

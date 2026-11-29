@@ -24,7 +24,7 @@ from urllib.parse import urlsplit
 from flask import current_app, flash, redirect, render_template, request, url_for
 
 from ...errors import AppError
-from ...services import history, site_permissions
+from ...services import ai_assistant, history, site_permissions
 from ...services import test_management as service
 from ...services.curl_import import CurlImportError, looks_like_curl, parse_curl
 from ...services.definitions import validate_test_case
@@ -173,6 +173,8 @@ def quick_test_submit():
         flash(f"{site.label} is now allowed and remembered. Manage it in Settings.", "success")
     if action == "save":
         return _save(values)
+    if action == "ai-draft":
+        return _ai_draft(values)
     return _run(values)
 
 
@@ -233,6 +235,31 @@ def _save(values: dict[str, str]):
         )
     flash(message, "success")
     return redirect(url_for(".test_case_detail", case_id=case.id))
+
+
+def _ai_draft(values: dict[str, str]):
+    """Let the local model fill the checklist from a sentence (and the last response, if any)."""
+    sample = None
+    run_id = values.get("last_run_id", "")
+    if run_id.isdigit():
+        try:
+            run = history.get_run(int(run_id))
+            sample = run.results[0].response_snapshot if run.results else None
+        except AppError:
+            sample = None
+    try:
+        draft = ai_assistant.draft_checks(values.get("ai_description", ""), current_app.config, sample)
+    except AppError as exc:
+        return _render(values, errors={"ai_description": exc.message})
+    note = draft.pop("ai_note", "")
+    if not any(key in draft for key in CHECK_FLAGS):
+        return _render(
+            values, errors={"ai_description": "No checks found in that description; try being more specific"}
+        )
+    updated = {key: value for key, value in values.items() if key not in CHECK_FLAGS}
+    updated.update(draft, preset="")
+    message = "The AI suggested the checks below" + (f": {note}" if note else ".")
+    return _render(updated, notices=[message + " Review them, then press Run - nothing has been sent yet."])
 
 
 def _import_curl(values: dict[str, str]):

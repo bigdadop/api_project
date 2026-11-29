@@ -345,6 +345,61 @@
     });
   }
 
+  // -- AI: explain a failed result without leaving the page --------------------
+  // The answer is inserted with textContent only: model output is never parsed as HTML.
+  function aiAnswer(data) {
+    var box = document.createElement("div");
+    box.className = "ai-answer";
+    box.setAttribute("role", "note");
+    var head = document.createElement("div");
+    head.className = "ai-answer-head";
+    head.textContent = "✦ AI explanation ";
+    var meta = document.createElement("span");
+    meta.className = "muted small";
+    meta.textContent = data.model + (data.seconds ? " · " + data.seconds + " s" : "") + " · a suggestion; check it against the data";
+    head.appendChild(meta);
+    var list = document.createElement("dl");
+    list.className = "kv";
+    [["Likely cause", data.cause], ["How to fix", data.fix], ["Check next", data.next_check]].forEach(function (pair) {
+      var term = document.createElement("dt");
+      term.textContent = pair[0];
+      var value = document.createElement("dd");
+      value.textContent = pair[1] || "";
+      list.appendChild(term);
+      list.appendChild(value);
+    });
+    box.appendChild(head);
+    box.appendChild(list);
+    return box;
+  }
+  document.querySelectorAll("form[data-ai-explain]").forEach(function (form) {
+    form.addEventListener("submit", function (event) {
+      if (!window.fetch) { return; }  // plain form submit as fallback
+      event.preventDefault();
+      var panel = form.closest("[data-ai-panel]");
+      var button = form.querySelector("button");
+      var note = form.querySelector("[data-ai-status]");
+      button.disabled = true;
+      note.className = "ai-thinking";
+      note.textContent = "Thinking… the first answer after a pause can take a few seconds";
+      window.fetch(form.action, {
+        method: "POST",
+        body: new FormData(form),
+        headers: { "Accept": "application/json" },
+        credentials: "same-origin"
+      }).then(function (response) {
+        return response.json().then(function (data) { return { ok: response.ok, data: data }; });
+      }).then(function (reply) {
+        if (!reply.ok) { throw new Error(reply.data.error ? reply.data.error.message : "The AI assistant could not answer"); }
+        panel.replaceChildren(aiAnswer(reply.data));
+      }).catch(function (error) {
+        button.disabled = false;
+        note.className = "help mt-0 field-error";
+        note.textContent = error.message;
+      });
+    });
+  });
+
   // Reveal controls that only make sense with JavaScript.
   document.querySelectorAll("[data-js-only]").forEach(function (element) {
     element.classList.remove("hidden");

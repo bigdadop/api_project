@@ -24,6 +24,7 @@
 {%- elif name == "up" -%}<path d="M12 18.5v-13M6.5 11L12 5.5l5.5 5.5"/>
 {%- elif name == "down" -%}<path d="M12 5.5v13M6.5 13l5.5 5.5 5.5-5.5"/>
 {%- elif name == "settings" -%}<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>
+{%- elif name == "sparkle" -%}<path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9L12 3.5z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z"/>
 {%- elif name == "bolt" -%}<path d="M13 3.5L5 13.5h6l-1 7 8-10h-6l1-7z"/>
 {%- elif name == "menu" -%}<path d="M4 7h16M4 12h16M4 17h16"/>
 {%- elif name == "sidebar" -%}<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15M14 10l-2 2 2 2"/>
@@ -147,4 +148,18 @@
     </details>
   </div>
 </section>
+{%- endmacro %}
+
+{#- An AI explanation (escaped plain text; a suggestion, never an action). #}
+{% macro ai_answer(explanation) -%}
+<div class="ai-answer" role="note" aria-label="AI explanation">
+  <div class="ai-answer-head">{{ icon("sparkle") }} AI explanation
+    <span class="muted small">{{ explanation.model }}{% if explanation.seconds %} &middot; {{ explanation.seconds }} s{% endif %} &middot; a suggestion; check it against the data</span>
+  </div>
+  <dl class="kv">
+    <dt>Likely cause</dt><dd>{{ explanation.content.cause }}</dd>
+    <dt>How to fix</dt><dd>{{ explanation.content.fix }}</dd>
+    <dt>Check next</dt><dd>{{ explanation.content.next_check }}</dd>
+  </dl>
+</div>
 {%- endmacro %}

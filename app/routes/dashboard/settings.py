@@ -5,6 +5,7 @@ from __future__ import annotations
 from flask import current_app, flash, redirect, render_template, request, url_for
 
 from ...errors import AppError
+from ...services import ai_assistant
 from ...services import site_permissions as permissions
 from . import dashboard_bp
 
@@ -21,6 +22,8 @@ def settings_page():
         # Pre-filled by the "Allow it in Settings" link on a blocked result.
         prefill_host=request.args.get("host", "")[:253],
         prefill_port=request.args.get("port", type=int),
+        ai_detail=ai_assistant.status(config, fresh=True),
+        ai_base_url=config["AI_BASE_URL"],
     )
 
 
