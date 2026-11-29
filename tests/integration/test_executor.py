@@ -12,6 +12,7 @@ from app.services.http_executor import (
     ExecutionLimits,
     HttpRequestSpec,
     RequestExecutor,
+    _connection_reason,
     _redirected_request,
 )
 from app.services.target_policy import MockTarget, TargetPolicy
@@ -282,3 +283,22 @@ def test_public_site_can_never_redirect_into_a_local_port(local_apis, monkeypatc
     error = failure(RequestExecutor(policy), "GET", url, follow_redirects=True)
     assert error.code == "BLOCKED_DESTINATION"
     assert "redirects from a site on the internet into this computer are always blocked" in str(error)
+
+
+@pytest.mark.parametrize(
+    "message, reason",
+    [
+        ("[Errno 111] Connection refused", "connection refused"),
+        (
+            "[WinError 10061] No connection could be made because the target machine actively refused it",
+            "connection refused",
+        ),
+        ("[Errno 11001] getaddrinfo failed", "DNS lookup failed"),
+        ("[Errno -2] Name or service not known", "DNS lookup failed"),
+        ("[WinError 10054] An existing connection was forcibly closed by the remote host", "connection reset"),
+        ("[WinError 10065] A socket operation was attempted to an unreachable host", "no route to host"),
+        ("something else", "connection failed"),
+    ],
+)
+def test_connection_errors_are_named_on_every_os(message, reason):
+    assert _connection_reason(OSError(message)) == reason

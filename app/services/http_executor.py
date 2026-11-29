@@ -387,16 +387,21 @@ def _redirected_request(
 
 
 def _connection_reason(exc: Exception) -> str:
-    """Short, URL-free description of a connection failure."""
+    """Short, URL-free description of a connection failure (Linux, macOS and Windows wording)."""
     text = str(exc)
     for marker, reason in (
         ("NameResolutionError", "DNS lookup failed"),
         ("Name or service not known", "DNS lookup failed"),
+        ("getaddrinfo failed", "DNS lookup failed"),  # Windows: [Errno 11001]
         ("Connection refused", "connection refused"),
+        ("actively refused", "connection refused"),  # Windows: WinError 10061
         ("Network is unreachable", "network unreachable"),
+        ("WinError 10051", "network unreachable"),
         ("No route to host", "no route to host"),
+        ("WinError 10065", "no route to host"),
         ("RemoteDisconnected", "server closed the connection"),
         ("Connection reset", "connection reset"),
+        ("forcibly closed", "connection reset"),  # Windows: WinError 10054
     ):
         if marker in text:
             return reason
