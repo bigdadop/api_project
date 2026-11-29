@@ -1,6 +1,8 @@
 # Runs exactly the local workflows. Job "test": ./run.sh creates the Conda
 # environment from environment.yml, then lints, tests and runs the demo suites.
 # Job "docker": the same app through the optional Docker setup.
+# Job "windows": the Conda workflow on a Windows virtual machine (Git Bash runs
+# ./run.sh), so the code is checked on Windows as well as Linux.
 name: CI
 
 on:
@@ -11,6 +13,25 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: conda-incubator/setup-miniconda@v4
+        with:
+          miniforge-version: latest
+          auto-activate: false
+      - name: Lint
+        run: ./run.sh lint
+      - name: Tests
+        run: ./run.sh test
+      - name: Demo suites
+        run: ./run.sh demo
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash -el {0}
