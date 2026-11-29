@@ -5,6 +5,7 @@ import pytest
 from app.services.validators import (
     PathSyntaxError,
     check_body_field,
+    check_body_text,
     check_header,
     check_json_schema,
     check_response_time,
@@ -266,3 +267,80 @@ def test_run_validations_produces_one_outcome_per_check(product_response):
         "json_schema",
     ]
     assert [outcome.passed for outcome in outcomes] == [True, True, True, True, True, False, True]
+
+
+# -- status classes ("2xx") ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "expected, actual, passed",
+    [
+        ("2xx", 200, True),
+        ("2xx", 204, True),
+        ("2xx", 301, False),
+        ("4xx", 404, True),
+        ([200, "3xx"], 302, True),
+        ([200, "3xx"], 404, False),
+        (["5xx"], 503, True),
+    ],
+)
+def test_status_classes(expected, actual, passed):
+    outcome = check_status_code(expected, actual)
+    assert outcome.passed is passed
+    if not passed:
+        assert "Expected status" in outcome.message
+
+
+# -- body_text: search any text body, e.g. an HTML page ------------------------------
+
+HTML = "<!doctype html><title>Google</title><body>Search the world's information</body>"
+
+
+def html_response(text=HTML):
+    return make_response(200, headers=[("Content-Type", "text/html; charset=utf-8")], text=text)
+
+
+def test_body_text_contains_works_on_html():
+    outcome = check_body_text("contains", "Google", html_response())
+    assert outcome.passed and outcome.actual == "found" and outcome.check == "body_text"
+    missing = check_body_text("contains", "Bing", html_response())
+    assert not missing.passed and missing.actual == "not found"
+    assert "does not contain" in missing.message
+
+
+def test_body_text_not_contains():
+    assert check_body_text("not_contains", "Error", html_response()).passed
+    outcome = check_body_text("not_contains", "Google", html_response())
+    assert not outcome.passed and "must not" in outcome.message
+
+
+def test_body_text_matches_reports_the_match():
+    outcome = check_body_text("matches", r"<title>(\w+)</title>", html_response())
+    assert outcome.passed and "Google" in outcome.actual
+    assert not check_body_text("matches", r"^\d+$", html_response()).passed
+
+
+def test_body_text_matches_scans_only_the_first_10000_characters():
+    late = "x" * 20_000 + "NEEDLE"
+    outcome = check_body_text("matches", "NEEDLE", html_response(late))
+    assert not outcome.passed and "first 10,000 characters" in outcome.message
+    # "contains" searches the whole body
+    assert check_body_text("contains", "NEEDLE", html_response(late)).passed
+
+
+def test_body_text_on_binary_body_fails_clearly():
+    response = make_response(200, headers=[("Content-Type", "image/png")], text="")
+    response.is_text = False
+    outcome = check_body_text("contains", "x", response)
+    assert not outcome.passed and "binary" in outcome.message
+
+
+def test_run_validations_includes_body_text_checks_in_a_fixed_order():
+    expected = {"status_code": "2xx", "body_text": {"matches": "Goo+gle", "contains": "Google"}}
+    outcomes = run_validations(expected, html_response())
+    assert [(o.check, o.target) for o in outcomes] == [
+        ("status_code", None),
+        ("body_text", "contains"),
+        ("body_text", "matches"),
+    ]
+    assert all(o.passed for o in outcomes)

@@ -1,6 +1,9 @@
 """Request executor against a real local HTTP server (the bundled mock API)."""
 
+import http.server
 import socket
+import threading
+import urllib.parse
 
 import pytest
 
@@ -178,3 +181,104 @@ def test_redirect_semantics_and_credential_stripping():
     method, body, stripped = _redirected_request(307, "PUT", b"{}", headers, same, "https://other.example.com/b")
     assert (method, body) == ("PUT", b"{}")
     assert set(stripped) == {"Accept", "Content-Type"}
+
+
+# -- opt-in local ports, blocked-site details and redirect protection -------------------
+#
+# Two throwaway HTTP servers stand in for "your own local APIs" (e.g. on port 3000).
+
+
+class _LocalApi(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):  # noqa: N802 - name required by BaseHTTPRequestHandler
+        if self.path.startswith("/redirect?to="):
+            self.send_response(302)
+            self.send_header("Location", urllib.parse.unquote(self.path.split("=", 1)[1]))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        body = f"local ok on port {self.server.server_port}".encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture
+def local_apis():
+    servers = [http.server.ThreadingHTTPServer(("127.0.0.1", 0), _LocalApi) for _ in range(2)]
+    for server in servers:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield [server.server_port for server in servers]
+    for server in servers:
+        server.shutdown()
+        server.server_close()
+
+
+def redirect_to(port, target):
+    return f"http://127.0.0.1:{port}/redirect?to={urllib.parse.quote(target, safe='')}"
+
+
+def test_allowed_local_port_is_reachable(local_apis):
+    first, _ = local_apis
+    executor = RequestExecutor(TargetPolicy(local_ports=[first], own_port=5050))
+    for host in ("localhost", "127.0.0.1"):
+        response = run(executor, "GET", f"http://{host}:{first}/")
+        assert response.status_code == 200 and response.text == f"local ok on port {first}"
+
+
+def test_local_port_is_blocked_unless_allowed(local_apis):
+    first, second = local_apis
+    error = failure(RequestExecutor(TargetPolicy(local_ports=[first])), "GET", f"http://127.0.0.1:{second}/")
+    assert error.code == "BLOCKED_DESTINATION" and error.blocked is None
+
+
+def test_local_service_may_redirect_to_another_allowed_local_port(local_apis):
+    first, second = local_apis
+    executor = RequestExecutor(TargetPolicy(local_ports=local_apis))
+    response = run(executor, "GET", redirect_to(first, f"http://localhost:{second}/"), follow_redirects=True)
+    assert response.text == f"local ok on port {second}" and len(response.redirects) == 1
+
+
+def test_redirect_to_a_site_not_allowed_yet_reports_which_site(local_apis):
+    first, _ = local_apis
+    executor = RequestExecutor(TargetPolicy(local_ports=[first]))
+    error = failure(executor, "GET", redirect_to(first, "https://www.example.org/next"), follow_redirects=True)
+    assert error.code == "HOST_NOT_ALLOWED"
+    assert error.blocked == {
+        "host": "www.example.org",
+        "port": 443,
+        "url": "https://www.example.org/next",
+        "after_redirects": 1,
+    }
+
+
+class _PretendPublic(TargetPolicy):
+    """Treats public.example (really a local test server) as a public site on the internet."""
+
+    def check_peer(self, host, port, peer_ip):
+        if host == "public.example":
+            return
+        super().check_peer(host, port, peer_ip)
+
+
+def test_public_site_can_never_redirect_into_a_local_port(local_apis, monkeypatch):
+    public, local = local_apis
+    policy = _PretendPublic(
+        allowed_hosts=[f"public.example:{public}"],
+        resolver=lambda host, p: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", p))],
+        local_ports=[local],  # the local API IS allowed - but only for requests that start locally
+    )
+    real_getaddrinfo = socket.getaddrinfo
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda host, *a, **k: real_getaddrinfo("127.0.0.1" if host == "public.example" else host, *a, **k),
+    )
+    url = f"http://public.example:{public}/redirect?to={urllib.parse.quote(f'http://localhost:{local}/', safe='')}"
+    error = failure(RequestExecutor(policy), "GET", url, follow_redirects=True)
+    assert error.code == "BLOCKED_DESTINATION"
+    assert "redirects from a site on the internet into this computer are always blocked" in str(error)

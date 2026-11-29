@@ -23,6 +23,14 @@
 {%- elif name == "info" -%}<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.01"/>
 {%- elif name == "up" -%}<path d="M12 18.5v-13M6.5 11L12 5.5l5.5 5.5"/>
 {%- elif name == "down" -%}<path d="M12 5.5v13M6.5 13l5.5 5.5 5.5-5.5"/>
+{%- elif name == "settings" -%}<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>
+{%- elif name == "sparkle" -%}<path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9L12 3.5z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z"/>
+{%- elif name == "bolt" -%}<path d="M13 3.5L5 13.5h6l-1 7 8-10h-6l1-7z"/>
+{%- elif name == "menu" -%}<path d="M4 7h16M4 12h16M4 17h16"/>
+{%- elif name == "sidebar" -%}<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15M14 10l-2 2 2 2"/>
+{%- elif name == "sun" -%}<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/>
+{%- elif name == "moon" -%}<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>
+{%- elif name == "monitor" -%}<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/>
 {%- elif name == "database" -%}<ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>
 {%- endif -%}
 </svg>
@@ -90,4 +98,68 @@
   </span>
 </nav>
 {%- endif %}
+{%- endmacro %}
+
+{#- A small trend line drawn on the server as SVG (no JavaScript). Values that are
+    none are skipped. Decorative: the tile next to it states the numbers. #}
+{% macro sparkline(values) -%}
+{%- set vals = values | reject("none") | list -%}
+{%- if vals | length >= 2 -%}
+{%- set lo = vals | min -%}{%- set hi = vals | max -%}{%- set span = (hi - lo) or 1 -%}
+<svg class="sparkline" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true" focusable="false"><polyline points="{% for v in vals %}{{ (100.0 * loop.index0 / (vals | length - 1)) | round(2) }},{{ (26 - 24.0 * (v - lo) / span) | round(2) }} {% endfor %}"/></svg>
+{%- endif -%}
+{%- endmacro %}
+
+{#- Change against the previous period, with an arrow and words (never colour alone).
+    `better` says whether a rise is good ("up") or bad ("down", e.g. response time). #}
+{% macro delta(value, unit, better="up", period="") -%}
+{%- if value is not none -%}
+{%- set good = (value > 0 and better == "up") or (value < 0 and better == "down") -%}
+<span class="delta {{ 'delta-flat' if value == 0 else ('delta-good' if good else 'delta-bad') }}">
+  {%- if value > 0 %}&#9650;{% elif value < 0 %}&#9660;{% else %}&#9679;{% endif %} {{ value | abs }}{{ unit }}
+  <span class="sr-only">{{ "better" if good else ("no change" if value == 0 else "worse") }}</span>
+</span>{% if period %} <span class="muted">{{ period }}</span>{% endif %}
+{%- endif -%}
+{%- endmacro %}
+
+{#- A chart card: canvas drawn by static/js/charts.js from the JSON in data-chart, a
+    text summary for screen readers, and the same numbers as a table (works without
+    JavaScript). The caller block renders the table. #}
+{% macro chart_card(chart_id, title, spec, legend=[], hint="") -%}
+<section class="card chart-card" aria-labelledby="{{ chart_id }}-title">
+  <div class="card-header">
+    <div>
+      <h2 id="{{ chart_id }}-title">{{ title }}</h2>
+      {% if hint %}<p class="muted small">{{ hint }}</p>{% endif %}
+    </div>
+    {% if legend %}
+    <ul class="chart-legend">
+      {% for item in legend %}<li><span class="swatch swatch-{{ item.color }}" aria-hidden="true"></span>{% if item.mark %}<span class="legend-mark" aria-hidden="true">{{ item.mark }}</span>{% endif %}{{ item.label }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+  <div class="card-body">
+    <div class="chart-box chart-{{ spec.type }}{% if spec.type == 'hbar' %} chart-rows-{{ spec.labels | length }}{% endif %}">
+      <canvas id="{{ chart_id }}" role="img" aria-label="{{ spec.summary }}" data-chart='{{ spec | tojson }}'></canvas>
+    </div>
+    <details class="chart-table">
+      <summary>View as table</summary>
+      <div class="table-wrap">{{ caller() }}</div>
+    </details>
+  </div>
+</section>
+{%- endmacro %}
+
+{#- An AI explanation (escaped plain text; a suggestion, never an action). #}
+{% macro ai_answer(explanation) -%}
+<div class="ai-answer" role="note" aria-label="AI explanation">
+  <div class="ai-answer-head">{{ icon("sparkle") }} AI explanation
+    <span class="muted small">{{ explanation.model }}{% if explanation.seconds %} &middot; {{ explanation.seconds }} s{% endif %} &middot; a suggestion; check it against the data</span>
+  </div>
+  <dl class="kv">
+    <dt>Likely cause</dt><dd>{{ explanation.content.cause }}</dd>
+    <dt>How to fix</dt><dd>{{ explanation.content.fix }}</dd>
+    <dt>Check next</dt><dd>{{ explanation.content.next_check }}</dd>
+  </dl>
+</div>
 {%- endmacro %}

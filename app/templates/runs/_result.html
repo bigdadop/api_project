@@ -1,0 +1,98 @@
+{#- One test result: checks, request, response, redirect chain. Used by the run
+    details page and by Quick test. Expects `result` in the context. -#}
+{% from "_macros.html" import icon, status_badge, method_badge, csrf_field, ai_answer %}
+<details class="result result-{{ result.status }}" id="result-{{ result.position }}"{% if result.status != "passed" or open_all %} open{% endif %}>
+  <summary>
+    <span class="result-index">{{ result.position }}.</span>
+    {{ status_badge(result.status) }}
+    <span class="result-title">
+      <span class="cell-title">{{ result.test_case_name }}</span>
+      <span class="cell-sub">{{ method_badge(result.method) }} <span class="mono">{{ result.url | truncate(90) }}</span></span>
+    </span>
+    <span class="result-meta">
+      {% if result.status_code %}HTTP {{ result.status_code }} &middot; {% endif %}{{ result.response_time_ms | ms }}
+      {% if result.validations %}<br>{{ result.checks_passed }}/{{ result.validations | length }} checks{% endif %}
+    </span>
+  </summary>
+  <div class="result-body">
+    <p class="result-summary{% if result.status == 'error' %} result-summary-error{% endif %}">
+      {% if result.error_code %}<code>{{ result.error_code }}</code> {% endif %}{{ result.summary }}
+    </p>
+    {% set blocked = (result.request_snapshot or {}).get("blocked_destination") %}
+    {% if blocked and not hide_permission_hint %}
+    <div class="callout warning mb-2 small">
+      <strong>{{ blocked.host }}</strong> is not allowed yet{% if blocked.after_redirects %} (the request was redirected to <span class="mono break">{{ blocked.url }}</span>){% endif %}.
+      <a href="{{ url_for('dashboard.settings_page', host=blocked.host, port=blocked.port if blocked.port not in (80, 443) else None) }}#sites">Allow it in Settings</a> or run it from Quick test, which asks once.
+    </div>
+    {% endif %}
+    {% if result.status != "passed" and result.id and ai is defined and ai.enabled %}
+    {% set explanation = ai_explanation(result.id) %}
+    <div class="ai-panel mb-2" data-ai-panel>
+      {% if explanation %}{{ ai_answer(explanation) }}{% else %}
+      <form method="post" action="{{ url_for('dashboard.explain_result', result_id=result.id) }}" class="row" data-ai-explain>
+        {{ csrf_field() }}
+        <button class="btn btn-sm btn-ai" type="submit"{% if not ai.ready %} disabled{% endif %}>{{ icon("sparkle") }} Explain this failure</button>
+        <span class="help mt-0" data-ai-status>{% if ai.ready %}Asks the local model ({{ ai.model }}); only redacted data is sent.{% else %}{{ ai.message }}{% endif %}</span>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {% if result.validations %}
+    <div class="table-wrap">
+      <table class="table table-compact">
+        <thead><tr><th>Check</th><th>Target</th><th>Expected</th><th>Actual</th><th>Result</th></tr></thead>
+        <tbody>
+        {% for check in result.validations %}
+          <tr>
+            <td class="nowrap">{{ check.check | replace("_", " ") }}</td>
+            <td class="mono small">{{ check.target or "—" }}</td>
+            <td class="value">{{ check.expected | compact }}</td>
+            <td class="value">{{ check.actual | compact }}</td>
+            <td>
+              {% if check.passed %}<span class="check-pass">{{ icon("check") }} pass</span>{% else %}<span class="check-fail">{{ icon("x") }} fail</span>{% endif %}
+              <div class="cell-sub">{{ check.message }}</div>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    <div class="grid grid-2 mt-2">
+      <div>
+        <div class="subhead mt-0">Request (sanitized)</div>
+        {% set req = result.request_snapshot or {} %}
+        {% if req %}
+        <pre class="code short">{{ req.method }} {{ req.url }}
+{% for name, value in (req.headers or {}).items() %}{{ name }}: {{ value }}
+{% endfor %}{% if req.body is not none %}
+{{ req.body if req.body is string else req.body | pretty }}{% endif %}</pre>
+        <div class="help">Timeout {{ req.timeout_seconds }} s &middot; redirects {{ "followed" if req.follow_redirects else "not followed" }}</div>
+        {% else %}<p class="muted small">The request was not built (see the error above).</p>{% endif %}
+      </div>
+      <div>
+        <div class="subhead mt-0">Response (sanitized)</div>
+        {% set resp = result.response_snapshot %}
+        {% if resp %}
+        <pre class="code short">HTTP {{ resp.status_code }} {{ resp.reason }}
+{% for pair in resp.headers %}{{ pair[0] }}: {{ pair[1] }}
+{% endfor %}</pre>
+        {% if resp.redirects %}
+        <div class="subhead">Redirect chain &middot; {{ resp.redirects | length }} hop{{ '' if resp.redirects | length == 1 else 's' }}</div>
+        <ol class="redirect-chain">
+          {% for hop in resp.redirects %}<li><span class="hop-status">{{ hop.status_code }}</span><span class="mono break">{{ hop.url }}</span></li>{% endfor %}
+          <li class="final"><span class="hop-status">{{ resp.status_code }}</span><span class="mono break">{{ resp.final_url or result.url }}</span><span class="badge badge-plain badge-neutral">final URL</span></li>
+        </ol>
+        {% endif %}
+        <div class="subhead">Body &middot; {{ resp.size_bytes }} bytes{% if resp.body_truncated %} (truncated){% endif %}</div>
+        {% if resp.binary %}<p class="muted small">Binary content ({{ resp.content_type or "unknown type" }}) is not stored.</p>
+        {% elif resp.body %}<pre class="code">{{ resp.body }}</pre>
+        {% else %}<p class="muted small">Empty body.</p>{% endif %}
+        {% else %}<p class="muted small">No response was received.</p>{% endif %}
+      </div>
+    </div>
+    {% if result.test_case_id %}<p class="small mt-2 mb-0"><a href="{{ url_for('dashboard.test_case_detail', case_id=result.test_case_id) }}">Open test case</a></p>{% endif %}
+  </div>
+</details>

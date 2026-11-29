@@ -20,7 +20,7 @@ import json
 import logging
 import re
 import time
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -34,8 +34,8 @@ from .http_executor import ExecutionError, ExecutionLimits, HttpRequestSpec, Htt
 from .redaction import REDACTED, Redactor
 from .reports import write_reports
 from .secret_store import known_secret_values, lookup_secrets
+from .site_permissions import build_policy
 from .substitution import SubstitutionError, VariableContext, substitute, substitute_text
-from .target_policy import TargetPolicy
 from .validators import PathSyntaxError, ValidationOutcome, parse_path, run_validations
 
 logger = logging.getLogger(__name__)
@@ -55,12 +55,19 @@ class CaseDefinition:
         return self.definition["name"]
 
 
+MAX_REPEAT = 10  # most times one ad-hoc request may be repeated (speed tests)
+
+
 class RunCoordinator:
-    def __init__(self, config: Mapping[str, Any]) -> None:
+    def __init__(self, config: Mapping[str, Any], *, extra_secrets: Iterable[str] = ()) -> None:
+        """``extra_secrets`` are one-time values (e.g. a token typed into Quick test) that
+        must be redacted like configured secrets, wherever they appear."""
         self.config = config
-        self.policy = TargetPolicy.from_config(config)
+        # .env allowlist + websites and local ports the user allowed in the dashboard
+        self.policy = build_policy(config)
         self.executor = RequestExecutor(self.policy, ExecutionLimits.from_config(config))
-        self.redactor = Redactor(known_secret_values(), config["EXTRA_REDACT_KEYS"])
+        secrets = [*known_secret_values(), *(value for value in extra_secrets if value)]
+        self.redactor = Redactor(secrets, config["EXTRA_REDACT_KEYS"])
 
     # -- public API ----------------------------------------------------------
 
@@ -75,9 +82,14 @@ class RunCoordinator:
         cases = [CaseDefinition(case.id, case.definition())]
         return self._execute("test_case", case.name, cases, environment, trigger, test_case_id=case.id)
 
-    def run_definition(self, definition: dict[str, Any], environment: Environment | None, trigger: str) -> TestRun:
-        """Run an ad-hoc (unsaved) test definition."""
-        return self._execute("adhoc", definition["name"], [CaseDefinition(None, definition)], environment, trigger)
+    def run_definition(
+        self, definition: dict[str, Any], environment: Environment | None, trigger: str, *, repeat: int = 1
+    ) -> TestRun:
+        """Run an ad-hoc (unsaved) test definition, optionally several times in a row."""
+        if not 1 <= repeat <= MAX_REPEAT:
+            raise ValidationError(f"Repeat must be between 1 and {MAX_REPEAT}", code="INVALID_REPEAT")
+        cases = [CaseDefinition(None, definition) for _ in range(repeat)]
+        return self._execute("adhoc", definition["name"], cases, environment, trigger)
 
     # -- orchestration -------------------------------------------------------
 
@@ -211,6 +223,13 @@ class RunCoordinator:
         except (SubstitutionError, ExecutionError) as exc:
             result.error_code = getattr(exc, "code", "ERROR")
             result.summary = redactor.text(str(exc))
+            blocked = getattr(exc, "blocked", None)
+            if blocked:
+                # Which site still needs the user's permission (also after a redirect).
+                result.request_snapshot = {
+                    **(result.request_snapshot or {}),
+                    "blocked_destination": {**blocked, "url": redactor.url(blocked["url"])},
+                }
         except Exception:  # one broken test must not abort the rest of the suite
             logger.exception("Unexpected error while running test '%s'", case.name)
             result.status = "error"

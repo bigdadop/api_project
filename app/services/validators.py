@@ -7,10 +7,11 @@ check. They never perform I/O, which keeps them trivial to unit test.
 Supported expectations (all optional, at least one required)::
 
     "expected": {
-      "status_code": 200,                    # or a list: [200, 201]
+      "status_code": 200,                    # or a list: [200, 201], or a class: "2xx"
       "response_time_ms": 500,               # maximum allowed
       "headers": {"Content-Type": "application/json", "X-Request-Id": {"exists": true}},
       "body_fields": {"id": 1, "items[0].price": {"gt": 0}},
+      "body_text": {"contains": "Welcome", "not_contains": "Error"},  # any text body, e.g. HTML
       "json_schema": {"type": "object", "required": ["id"]}
     }
 
@@ -50,6 +51,8 @@ MATCHER_OPERATORS = (
 )
 JSON_TYPES = ("string", "number", "integer", "boolean", "null", "object", "array")
 REGEX_SUBJECT_LIMIT = 10_000  # characters a "matches" rule may scan
+STATUS_CLASS = re.compile(r"^[1-5]xx$")  # "2xx" = any status from 200 to 299
+BODY_TEXT_OPERATORS = ("contains", "not_contains", "matches")
 MAX_SCHEMA_ERRORS = 5
 
 _PATH_TOKEN = re.compile(r"\.?([^.\[\]]+)|\[(-?\d+)\]")
@@ -57,7 +60,7 @@ _PATH_TOKEN = re.compile(r"\.?([^.\[\]]+)|\[(-?\d+)\]")
 
 @dataclass
 class ValidationOutcome:
-    check: str  # status_code | response_time | header | body_field | json_schema
+    check: str  # status_code | response_time | header | body_field | body_text | json_schema
     target: str | None
     passed: bool
     expected: Any
@@ -83,6 +86,9 @@ def run_validations(expected: Mapping[str, Any], response: HttpResponse) -> list
         outcomes.append(check_header(name, rule, response.header(name)))
     for path, rule in (expected.get("body_fields") or {}).items():
         outcomes.append(check_body_field(path, rule, response))
+    for operator in BODY_TEXT_OPERATORS:
+        if operator in (expected.get("body_text") or {}):
+            outcomes.append(check_body_text(operator, expected["body_text"][operator], response))
     if "json_schema" in expected:
         outcomes.append(check_json_schema(expected["json_schema"], response))
     return outcomes
@@ -93,9 +99,16 @@ def run_validations(expected: Mapping[str, Any], response: HttpResponse) -> list
 # --------------------------------------------------------------------------
 
 
-def check_status_code(expected: int | list[int], actual: int) -> ValidationOutcome:
+def status_matches(rule: int | str, actual: int) -> bool:
+    """``rule`` is an exact code (404) or a class such as "2xx"."""
+    if isinstance(rule, str):
+        return STATUS_CLASS.match(rule) is not None and actual // 100 == int(rule[0])
+    return actual == rule
+
+
+def check_status_code(expected: int | str | list[int | str], actual: int) -> ValidationOutcome:
     allowed = expected if isinstance(expected, list) else [expected]
-    passed = actual in allowed
+    passed = any(status_matches(rule, actual) for rule in allowed)
     wanted = " or ".join(str(code) for code in allowed)
     message = f"Status code is {actual}" if passed else f"Expected status {wanted}, got {actual}"
     return ValidationOutcome("status_code", None, passed, expected, actual, message)
@@ -122,6 +135,32 @@ def check_body_field(path: str, rule: Any, response: HttpResponse) -> Validation
     found, actual = resolve_path(response.json, parse_path(path))
     passed, detail = evaluate_rule(rule, actual, present=found, label=f"Field '{path}'")
     return ValidationOutcome("body_field", path, passed, rule, actual if found else None, detail)
+
+
+def check_body_text(operator: str, value: str, response: HttpResponse) -> ValidationOutcome:
+    """Search the response body as text (HTML, plain text, JSON source, ...)."""
+    if not response.is_text:
+        return ValidationOutcome("body_text", operator, False, value, None, "Response body is binary, not text")
+    body = response.text
+    if operator == "contains":
+        found = value in body
+        message = f"Body contains {_short(value)}" if found else f"Body does not contain {_short(value)}"
+        return ValidationOutcome("body_text", operator, found, value, "found" if found else "not found", message)
+    if operator == "not_contains":
+        found = value in body
+        message = (
+            f"Body contains {_short(value)}, which it must not" if found else f"Body does not contain {_short(value)}"
+        )
+        return ValidationOutcome("body_text", operator, not found, value, "found" if found else "not found", message)
+    match = re.search(value, body[:REGEX_SUBJECT_LIMIT])
+    scope = (
+        f"the first {REGEX_SUBJECT_LIMIT:,} characters of the body" if len(body) > REGEX_SUBJECT_LIMIT else "the body"
+    )
+    if match:
+        return ValidationOutcome(
+            "body_text", operator, True, value, _short(match.group(0), 80), f"/{value}/ found in {scope}"
+        )
+    return ValidationOutcome("body_text", operator, False, value, "no match", f"/{value}/ not found in {scope}")
 
 
 def check_json_schema(schema: Any, response: HttpResponse) -> ValidationOutcome:

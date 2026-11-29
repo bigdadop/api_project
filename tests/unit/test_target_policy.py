@@ -222,3 +222,93 @@ def test_describe_lists_rules(policy):
     description = policy.describe()
     assert "*.staging.example.com" in description["allowed_hosts"]
     assert description["mock_api_exception"] == "http://127.0.0.1:5050/mock/api/"
+
+
+# -- opt-in local ports ----------------------------------------------------------------
+
+
+@pytest.fixture
+def local_policy():
+    return TargetPolicy(
+        mock_target=MockTarget("127.0.0.1", 5050),
+        resolver=fake_resolver({}),
+        local_ports=[3000, 8000, 5050],  # 5050 is the framework's own port: ignored
+        own_port=5050,
+    )
+
+
+@pytest.mark.parametrize("url", ["http://localhost:3000/api", "http://127.0.0.1:8000/", "https://[::1]:3000/x"])
+def test_allowed_local_ports_are_reachable(local_policy, url):
+    checked = local_policy.check_url(url)
+    assert checked.via_local_exception and not checked.via_mock_exception
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://localhost:3001/",  # port not allowed
+        "http://localhost/",  # port 80 not allowed
+        "http://127.0.0.2:3000/",  # only the exact loopback names are exceptions
+        "http://0.0.0.0:3000/",
+        "http://api.localhost:3000/",
+        "http://192.168.1.10:3000/",  # the local network stays blocked
+    ],
+)
+def test_other_local_destinations_stay_blocked(local_policy, url):
+    error = blocked(local_policy, url)
+    assert error.code == "BLOCKED_DESTINATION"
+
+
+def test_blocked_local_port_explains_how_to_opt_in(local_policy):
+    assert "Local APIs" in str(blocked(local_policy, "http://localhost:3001/"))
+
+
+def test_the_frameworks_own_port_can_never_be_opened(local_policy):
+    assert 5050 not in local_policy.local_ports
+    # 127.0.0.1:5050 is the mock API's origin: only /mock/api/ paths are reachable there
+    assert "Only the bundled mock API" in str(blocked(local_policy, "http://127.0.0.1:5050/api/v1/environments"))
+    # other spellings of this computer on the framework's port are refused outright
+    for url in ("http://localhost:5050/api/v1/environments", "http://[::1]:5050/", "https://127.0.0.1:5050/"):
+        assert "own port" in str(blocked(local_policy, url)), url
+    # the mock API exception still works
+    assert local_policy.check_url("http://127.0.0.1:5050/mock/api/health").via_mock_exception
+
+
+def test_redirects_into_a_local_service_can_be_refused(local_policy):
+    error = blocked_with(local_policy, "http://localhost:3000/", allow_local=False)
+    assert "redirect" in str(error) and error.code == "BLOCKED_DESTINATION"
+
+
+def test_peer_check_accepts_loopback_only_for_allowed_local_ports(local_policy):
+    local_policy.check_peer("localhost", 3000, "127.0.0.1")
+    local_policy.check_peer("localhost", 3000, "::1")
+    with pytest.raises(TargetPolicyError):
+        local_policy.check_peer("localhost", 3001, "127.0.0.1")
+    with pytest.raises(TargetPolicyError):
+        local_policy.check_peer("localhost", 3000, "10.0.0.5")  # not loopback
+
+
+def test_local_ports_are_off_by_default(policy):
+    assert policy.local_ports == frozenset()
+    assert blocked(policy, "http://localhost:3000/").code == "BLOCKED_DESTINATION"
+    assert policy.describe()["local_ports"] == []
+
+
+# -- blocked sites carry their host, so the dashboard can offer to allow them -----------
+
+
+def test_host_not_allowed_carries_host_and_port(policy):
+    error = blocked(policy, "https://www.google.com/search?q=x")
+    assert (error.code, error.host, error.port) == ("HOST_NOT_ALLOWED", "www.google.com", 443)
+    assert "Allow it once in the dashboard" in str(error)
+
+
+def test_other_blocks_do_not_offer_permission(policy):
+    error = blocked(policy, "http://10.0.0.1/")
+    assert error.host is None
+
+
+def blocked_with(policy, url, **kwargs):
+    with pytest.raises(TargetPolicyError) as info:
+        policy.check_url(url, **kwargs)
+    return info.value

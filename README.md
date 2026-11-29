@@ -18,7 +18,7 @@ as security-sensitive: destinations go through an allowlist and SSRF checks (inc
 redirect hop and the actually connected IP address), and secrets are redacted from everything
 that is logged, stored or reported.
 
-![Dashboard overview](docs/screenshots/overview.png)
+![Dashboard overview with trend charts](docs/screenshots/overview.png)
 
 ## Contents
 
@@ -84,8 +84,16 @@ application.
 - **Reports**: a machine-readable JSON report and a self-contained HTML report for every run.
 - **REST API** under `/api/v1` with a consistent error format, documented with OpenAPI 3.1
   and a locally served Swagger UI.
-- **Dashboard** (Flask + Jinja, local CSS/JS, no Node.js): overview, test cases, suites,
-  environments, run tests, run history, run details and reports.
+- **Dashboard** (Flask + Jinja, local CSS/JS, no Node.js): an overview with trend charts,
+  Quick test, test cases, suites, environments, run tests, run history, run details,
+  reports and settings; light and dark themes; works on phones.
+- **Optional AI assistant** (off by default): a free local model (Qwen3.5-4B via Ollama,
+  on the GPU when available) explains failed tests and turns a plain-English description
+  into Quick test checks. Only already-redacted data is sent; answers are shown as text
+  and never run or save anything.
+- **Trends and insights**: pass rate, results and response time (average and 95th
+  percentile) per run, slowest endpoints and flaky tests over the last 10, 30 or 90 runs,
+  with the change against the runs before. Every chart can also be read as a table.
 - **Deterministic mock API** under `/mock/api` and four demo suites that pass, fail or get
   blocked on purpose.
 - **Security controls**: outbound allowlist and SSRF protection, time/size/redirect limits,
@@ -105,11 +113,12 @@ application.
 | Web framework | Flask 3.1 (application factory, blueprints, Flask CLI) |
 | Web server | Waitress 3.0 |
 | Database | SQLite, accessed with SQLAlchemy 2.0 through Flask-SQLAlchemy 3.1 |
-| Dashboard | Jinja2 templates, plain CSS and JavaScript (no build step) |
+| Dashboard | Jinja2 templates, plain CSS and JavaScript (no build step); Chart.js 4.6.1 (vendored) for charts |
 | Outgoing HTTP requests | requests 2.34 / urllib3 2 with a custom guarded transport adapter |
 | Response validation | jsonschema 4.26 (JSON Schema draft 2020-12) |
 | API documentation | OpenAPI 3.1 document + Swagger UI 5.33.1 (vendored, served locally) |
 | Configuration | `.env` file loaded with python-dotenv |
+| AI assistant (optional) | Ollama 0.31.2+ serving Qwen3.5-4B (Apache-2.0) locally; called with `requests` |
 | Tests and code quality | pytest 9.1, ruff 0.16 |
 | Environment management | Conda (`environment.yml`); micromamba inside the Docker image |
 | Containers | Docker and Docker Compose (optional) |
@@ -172,14 +181,18 @@ api_project/
 │   ├── web_security.py         CSRF tokens and security headers
 │   ├── extensions.py           SQLAlchemy setup (SQLite foreign keys and WAL mode)
 │   ├── logging_config.py       logging with secret redaction
-│   ├── models/                 SQLAlchemy models: environments, test cases, suites, runs, results
+│   ├── models/                 SQLAlchemy models: environments, test cases, suites, runs, results,
+│   │                           allowed sites and local ports, AI explanations
 │   ├── routes/api/             REST endpoints under /api/v1
 │   ├── routes/dashboard/       dashboard pages and form handling
 │   ├── services/               runner, http_executor, target_policy, validators, redaction,
 │   │                           substitution, secret_store, definitions, test_management,
-│   │                           reports, history, seed
+│   │                           reports, history, seed, site_permissions (allowed sites and
+│   │                           local ports), insights (trends), curl_import, schema_infer,
+│   │                           ai_assistant (optional local AI)
 │   ├── templates/              Jinja templates for the dashboard and the HTML report
-│   └── static/                 CSS, JavaScript, icon and the vendored Swagger UI (Apache-2.0)
+│   └── static/                 CSS, JavaScript (app, theme, charts), icon, vendored Swagger UI
+│                               (Apache-2.0) and Chart.js (MIT)
 ├── tests/
 │   ├── unit/                   unit tests of the framework (pytest)
 │   └── integration/            API, dashboard, CLI, executor and end-to-end tests (pytest)
@@ -284,17 +297,32 @@ on the first start and is **git-ignored** (never commit it). Restart the app aft
 | `APITF_TRUSTED_HOSTS` | `127.0.0.1,localhost` | Accepted `Host` headers |
 | `APITF_DATABASE_URL`, `APITF_REPORTS_DIR` | `instance/apitf.sqlite3`, `reports/` | Storage locations |
 | `APITF_LOG_LEVEL` | `INFO` | Logging level |
+| `APITF_AI_ENABLED` | `false` | Turn on the optional AI assistant |
+| `APITF_AI_BASE_URL`, `APITF_AI_MODEL` | `http://127.0.0.1:11434`, `qwen3.5:4b` | Where Ollama listens and which model to use |
+| `APITF_AI_TIMEOUT_SECONDS` | `120` | Longest wait for one AI answer |
 
-**Testing a real API.** The allowlist is empty by default, so only the bundled mock API can
-be reached. To test an API you are authorized to test, add its host and restart:
+**Testing a real API.** No website is allowed by default, so only the bundled mock API can
+be reached at first. There are two ways to allow an API you are authorized to test:
+
+- **In the dashboard (no restart):** run it from *Quick test*. The first run against a new
+  site stops and asks *"Allow api.example.com?"*; the answer is remembered (database table
+  `allowed_sites`) and listed under *Settings*, where it can be removed. Nothing is ever
+  allowed automatically.
+- **In `.env`** (for scripts and CI), then restart:
 
 ```bash
 # .env
 APITF_ALLOWED_TARGET_HOSTS=api.example.com
 ```
 
-Loopback, private, link-local and cloud metadata addresses stay blocked even if they are
-listed (see [Security model](#security-model)).
+**Testing an API on this computer** (for example `localhost:3000`). Local addresses are
+blocked by default. Under *Settings → Local APIs*, allow the exact port: `localhost`,
+`127.0.0.1` and `[::1]` become reachable on that port only. The framework's own port can
+never be added, the rest of your network stays blocked, and a public website can never
+redirect a test into a local API.
+
+Private, link-local and cloud metadata addresses stay blocked whatever is allowed (see
+[Security model](#security-model)).
 
 **Secrets.** Never put tokens or passwords into test definitions. Put the value in `.env` as
 `APITF_SECRET_<NAME>=...` and reference the variable *name* in an environment, for example
@@ -375,7 +403,7 @@ curl -s $API/health
 ```
 
 ```json
-{"status":"ok","service":"api-testing-framework","version":"1.0.0","database":"ok","mock_api_enabled":true,"time":"2026-10-24T18:06:44.186Z"}
+{"status":"ok","service":"api-testing-framework","version":"2.0.0","database":"ok","mock_api_enabled":true,"time":"2026-10-24T18:06:44.186Z"}
 ```
 
 **Run a demo suite.** Suite `1` is "Mock API - Core workflow" in the demo data. The run is
@@ -503,20 +531,83 @@ with `"url": "ftp://example.com"` returns `422`:
 
 ## Using the dashboard
 
-Open http://127.0.0.1:5050/. The **Overview** page shows counts, recent runs, one-click
-*Quick run* buttons for every suite, the outbound request policy and any missing secrets.
+Open http://127.0.0.1:5050/. The **Overview** page starts with a *Test any API* bar, then
+shows the trends of the last 10, 30 or 90 runs (of all runs or of one suite):
+
+- **Headline numbers** with a small trend line and the change against the runs before:
+  pass rate (share of tests that passed), number of runs, average response time and flaky
+  tests. A change is shown with an arrow and words, not only colour.
+- **Charts**: pass rate per run, results per run (passed / failed / errors), response time
+  per run (average and 95th percentile: the time 95% of requests beat) and the slowest
+  endpoints. Hover a point for details; *View as table* shows the same numbers as text.
+- **Flaky tests**: saved tests whose last 10 results switch between pass and fail at least
+  twice - a hint to look closer, not a verdict.
+
+Below are recent runs, one-click *Quick run* buttons for every suite, the outbound request
+policy and any missing secrets. The run details page adds a response time per test chart,
+and a test case page shows the trend of its recent results. The top bar switches between Light, Dark and
+System themes; on desktop the sidebar collapses to icons, on phones it opens as a menu.
+
+**Quick test: paste and run.** *Quick test* (first in the menu, or the bar on the overview)
+is the fastest way to check any API:
+
+1. Paste a URL (`https://www.google.com`) or a whole cURL command (for example from the
+   browser's *Copy as cURL*). A cURL command is imported into the form for review first;
+   nothing is sent until you press **Run** again.
+2. Choose what to test with a preset - *Quick check* (2xx within 1 s), *Speed* (5 runs with
+   fastest, average and slowest), *Security headers*, *JSON API*, *Content* (the page
+   contains some text), *Redirect* or *Negative test* - and adjust the checks.
+3. Press **Run** (or Enter; Ctrl+Enter from anywhere in the form). A site that tests have
+   not called before asks once for permission; see [Configuration](#configuration).
+4. The result appears on the same page: every check with expected and actual values, the
+   sanitized request and response, the redirect chain and the final URL, and **Copy as
+   cURL**. *Generate from last response* turns a JSON response into a JSON Schema check, and
+   **Save as test case** keeps the check (one-time credentials are never saved).
+
+![Quick test: paste a URL, choose what to check, run](docs/screenshots/quick-test.png)
+
+Redirects are followed by default here, and every new website in a redirect asks for
+permission again. Credentials typed into *Auth* are used for one run only and are redacted
+like configured secrets. Quick tests are ad-hoc runs, so they also appear in *Run history*.
+
+**AI assistant (optional).** With the assistant turned on, a free model runs on your own
+computer; nothing goes to the internet and there is no API key or cost.
+
+- **✦ Explain this failure** on every failed or errored result (run details and Quick test):
+  the likely cause, how to fix it and what to check next. Each result is explained once and
+  the answer is kept.
+- **✦ Describe in English** in Quick test: "returns 200 within half a second and mentions
+  Google" fills in the checklist (also using the last response, if you ran one). You review
+  the checks; nothing runs until you press **Run**.
+- The top bar shows *AI: GPU / CPU / ready / offline*; *Settings → AI assistant* shows the
+  details and what is missing.
+
+Setup (once): install [Ollama](https://ollama.com) 0.31.2 or newer, run
+`ollama pull qwen3.5:4b` (3.3 GB), set `APITF_AI_ENABLED=true` in `.env` and restart. With
+an NVIDIA GPU and its driver installed, Ollama uses the GPU automatically; otherwise it runs
+on the CPU (slower). The Docker setup does not include Ollama; use `./run.sh` for the AI.
+
+Measured on the development laptop (Ryzen 5 6600H, RTX 3050 6 GB, Qwen3.5-4B fully on the
+GPU, about 4 of 6 GB used): 20 of 20 failed or blocked demo results got a complete
+explanation (median 3.4 s, first answer after loading about 4-10 s), and 10 of 10 test
+descriptions produced checks (median 2.8 s). The evaluation also found mistakes that are now
+handled: invented matcher names (`eq`) are mapped to the real ones or dropped, header
+requirements are kept out of body checks, and blocked requests are explained as stopped by
+the testing tool rather than by the API. The answers are suggestions: check them against the
+data shown next to them.
 
 **1. (Optional) Add an environment.** *Environments → New environment*: enter a name, a base
 URL, variables (one `name=value` per line) and secret references (one
 `name=APITF_SECRET_...` per line). The demo already includes "Local Mock API". A remote host
-must also be listed in `APITF_ALLOWED_TARGET_HOSTS` before tests can reach it.
+must be allowed (once, from Quick test or Settings, or in `APITF_ALLOWED_TARGET_HOSTS`)
+before tests can reach it.
 
 **2. Create a test case.** *Test cases → New test case*:
 
 - **Request**: name, method, URL (for example `{{base_url}}/products/{{product_id}}`),
   headers (`Name: value` per line), query parameters (`name=value` per line), body
   (*No body*, *JSON* or *Raw text*), timeout, whether to follow redirects, and tags.
-- **Expectations**: status code (for example `200`, or several like `200, 201`), maximum
+- **Expectations**: status code (for example `200`, a range like `2xx`, or several like `200, 201`), maximum
   response time in milliseconds, and optional JSON for response headers, body fields and a
   JSON Schema. JSON fields are checked while you type, and the *Reference* panel lists the
   placeholders, path syntax and matchers.
@@ -537,11 +628,12 @@ Use **HTML report** or **JSON report** to open the reports and **Run again** to 
 run. *Run history* filters runs by status, type and suite; the *Reports* page lists the
 reports of every run and offers them as downloads.
 
-![Run details with expected vs actual values](docs/screenshots/run-details.png)
+![Run details: every check with expected and actual values, and an AI explanation](docs/screenshots/run-details.png)
 
 | Page | Address | Purpose |
 |------|---------|---------|
-| Overview | `/` | Counts, recent runs, one-click suite runs, outbound policy summary, missing secrets |
+| Quick test | `/quick-test` | Paste a URL or cURL, pick checks or a preset, run, allow new sites once, save as a test case |
+| Overview | `/` | *Test any API* bar, counts, recent runs, one-click suite runs, outbound policy summary, missing secrets |
 | Test cases | `/test-cases` | Search and filter by method/tag; create, edit, duplicate, delete; run a single test |
 | Create/edit test case | `/test-cases/new`, `/test-cases/<id>/edit` | Request, expectations and inline reference; live JSON validation |
 | Suites | `/suites`, `/suites/<id>` | Ordered test selection, default environment, last result, run |
@@ -550,9 +642,11 @@ reports of every run and offers them as downloads.
 | Run history / details | `/runs`, `/runs/<id>` | Filter by status, type and suite; every check, request and response |
 | Reports | `/reports` | Open or download JSON and HTML reports |
 | API docs | `/api/docs` | Swagger UI for the REST API (served locally) |
+| Settings | `/settings` | Allowed websites (add, remove) and opt-in local API ports |
 
 The core pages and forms work without JavaScript; the scripts add conveniences such as
-confirmations, loading states, live JSON validation and suite reordering. All CSS and
+confirmations, loading states, live JSON validation, suite reordering, the theme switch, the
+phone menu and toast messages. All CSS and
 JavaScript are served locally.
 
 ## Test definition reference
@@ -575,6 +669,7 @@ A test case as JSON (the format used by the REST API and by suite files):
     "response_time_ms": 1000,
     "headers": {"Content-Type": {"contains": "application/json"}},
     "body_fields": {"id": 1, "name": "Mechanical Keyboard", "price": {"type": "number", "gt": 0}},
+    "body_text": {"contains": "Keyboard", "not_contains": "error"},
     "json_schema": {"type": "object", "required": ["id", "name", "price"]}
   }
 }
@@ -585,6 +680,12 @@ A test case as JSON (the format used by the REST API and by suite files):
 - **Placeholders**: `{{name}}` resolves to `base_url`, an environment variable or a secret.
   Substitution is one literal pass: no expressions are evaluated and replaced values are
   never expanded again. Unknown variables fail the test before any request is sent.
+- **Status code**: an exact code (`404`), a class (`"2xx"` = any 200-299) or a list mixing
+  both (`[200, "3xx"]`).
+- **Body text** (`body_text`) searches the response body as text, so it also works for HTML
+  pages and plain text: `contains` and `not_contains` (case-sensitive, whole body) and
+  `matches` (a regular expression searched in the first 10,000 characters). Each rule is
+  reported as its own check.
 - **Body field paths**: `id`, `data.user.name`, `items[0].price`, `items[-1]`, `$.id`.
 - **Matchers** (all operators in one object must pass): `equals`, `not_equals`, `exists`,
   `type`, `contains`, `matches` (regex), `gt`, `gte`, `lt`, `lte`, `length`, `one_of`. A plain
@@ -600,14 +701,17 @@ Conda environment.
 ## Running the automated tests
 
 ```bash
-./run.sh test                          # pytest: 324 tests (215 unit, 109 integration)
+./run.sh test                          # pytest: 469 tests (271 unit, 198 integration)
 ./run.sh lint                          # ruff check + ruff format --check
 ./run.sh demo                          # end-to-end check of the four demo suites
 docker compose run --rm app test       # the same tests inside the Docker image
 ```
 
-On 24 October 2026 all 324 tests passed in about 16 seconds (Ubuntu 24.04, Conda) and inside
-the Docker image, and the lint and format checks passed. No internet access is needed.
+On 29 November 2026 (version 2.0.0) all 469 tests passed in about 36 seconds (Ubuntu 24.04,
+Conda) and in GitHub Actions with Conda and inside the Docker image, and the lint and format
+checks passed. No internet access, GPU or AI model is needed: the AI tests use a fake Ollama
+server. The dashboard was also checked in Chrome (layout, Quick test, charts and the AI
+screens; see the pull request for v2.0.0).
 
 - **Unit tests** (`tests/unit/`): request validation, URL security policy, environment
   substitution, validators (status, time, headers, JSON body fields, JSON Schema, matchers),
@@ -758,8 +862,10 @@ to use on your own machine; they are not a complete production security boundary
 **Outbound requests (SSRF protection)**: `app/services/target_policy.py`, `http_executor.py`
 
 - Only `http`/`https`; URLs with credentials (`user:pass@`), whitespace or backslashes are rejected.
-- The host must match `APITF_ALLOWED_TARGET_HOSTS` (an entry without a port allows only 80/443).
-  The allowlist is empty by default.
+- The host must be allowed: listed in `APITF_ALLOWED_TARGET_HOSTS` or allowed by the user in
+  the dashboard (an entry without a port allows only 80/443). Both lists are empty by default.
+  A run against a site that is not allowed yet fails with `HOST_NOT_ALLOWED` and reports the
+  site (`request.blocked_destination`), so the dashboard can ask; it never allows a site by itself.
 - Loopback, private, link-local, shared (CGNAT), multicast, reserved and unspecified
   addresses, cloud metadata addresses (`169.254.169.254`, `fd00:ec2::254`,
   `100.100.100.200`, ...) and metadata hostnames are **always** blocked, including IPv4
@@ -767,9 +873,12 @@ to use on your own machine; they are not a complete production security boundary
 - Every address a hostname resolves to must be public, and **the IP of the actual socket is
   checked again after connecting and before any byte is sent**, which defeats DNS rebinding
   between the check and the connection.
-- The single exception is the bundled mock API: plain HTTP to exactly
-  `127.0.0.1:<APITF_PORT>` with a path under `/mock/api/` (dot segments and encoded slashes
-  are rejected, so the exception cannot reach the framework's own API).
+- Two narrow local exceptions: the bundled mock API (plain HTTP to exactly
+  `127.0.0.1:<APITF_PORT>` with a path under `/mock/api/`; dot segments and encoded slashes
+  are rejected, so it cannot reach the framework's own API), and opt-in local ports
+  (`localhost`, `127.0.0.1`, `[::1]` on a port allowed under *Settings*; never the
+  framework's own port). A request that starts on a public site is never allowed to redirect
+  into a local port - checked before each hop and again at connect time.
 - Redirects are not followed unless a test enables it; at most 5 are followed, every hop is
   checked again, standard 301/302/303/307/308 semantics apply, and credentials
   (Authorization, Cookie, API keys) are dropped when a redirect changes origin.
@@ -777,6 +886,19 @@ to use on your own machine; they are not a complete production security boundary
   bodies are streamed and cut off above 1 MiB; there are no automatic retries (a POST is
   never sent twice).
 - Proxy variables and `.netrc` are ignored; remote `$ref`s in JSON Schemas are never fetched.
+
+**AI assistant**: `app/services/ai_assistant.py` (optional, off by default)
+
+- The model address comes only from `APITF_AI_BASE_URL` (operator configuration), never from
+  a test; proxies are ignored. It is a separate client, not the test executor.
+- Only data already stored in the redacted history is sent; one-time Quick test credentials
+  are added to the redactor for that run, so they never reach the model either.
+- Answers are forced into a small JSON shape (Ollama structured output), cut to a maximum
+  length, rendered as escaped text and inserted in the page with `textContent`. Response
+  bodies are marked as data in the prompt (prompt-injection hygiene), and the model cannot
+  trigger actions: drafted checks are validated and only fill the form.
+- One AI request at a time, with a timeout; the app works unchanged when the model is off or
+  unreachable.
 
 **Secrets and output safety**: `app/services/redaction.py`, `secret_store.py`
 
@@ -816,8 +938,9 @@ alerting; dependency scanning and a security review.
 | `Could not create the Conda environment` | The first start downloads packages: check your internet connection (and proxy settings) and try again. |
 | `Permission denied` when running `./run.sh` | Run `chmod +x run.sh` once, or start it with `bash run.sh`. |
 | `Port 5050 on 127.0.0.1 is already in use` | The app is probably already running in another terminal or in Docker. Stop it, or set `APITF_PORT=5051` in `.env`. |
-| "Internal Server Error" when opening the dashboard through `http://0.0.0.0:5050`, a network IP or another host name | Open http://127.0.0.1:5050/ or http://localhost:5050/. Other `Host` names are rejected on purpose (DNS-rebinding protection, `APITF_TRUSTED_HOSTS`); the dashboard currently shows this rejection as a 500 error instead of a 400 (see [known issues](#limitations-and-known-issues)). |
-| A test is reported as `error` with "Host '...' is not in the target allowlist" | Add the host to `APITF_ALLOWED_TARGET_HOSTS` in `.env` and restart (only for APIs you are authorized to test). |
+| "Bad request" when opening the dashboard through `http://0.0.0.0:5050`, a network IP or another host name | Open http://127.0.0.1:5050/ or http://localhost:5050/. Other `Host` names are rejected on purpose with `400 Bad Request` (DNS-rebinding protection, `APITF_TRUSTED_HOSTS`). |
+| A test is reported as `error` with "Host '...' is not in the target allowlist" | Run it from *Quick test* and choose *Allow*, add it under *Settings*, or add it to `APITF_ALLOWED_TARGET_HOSTS` in `.env` and restart (only for APIs you are authorized to test). |
+| An API on `localhost` is blocked | Allow its port under *Settings → Local APIs*. Other local ports, your network and the framework's own port stay blocked by design. |
 | A test is blocked as a loopback, private or cloud metadata address | This is by design: such destinations are always blocked. Only the bundled mock API is allowed on the local machine. |
 | `Secret '...' is not configured` | Set the referenced `APITF_SECRET_*` variable in `.env` and restart the app. |
 | "The form has expired or is invalid (CSRF check failed)" | Reload the page. This happens after a restart because the session key is random per start unless `APITF_SECRET_KEY` is set. |
@@ -841,7 +964,7 @@ alerting; dependency scanning and a security review.
 | SQLite + SQLAlchemy | Zero setup; the ORM keeps queries parameterized and portable | Limited concurrent writes; not multi-user |
 | Synchronous runs | No Redis/Celery needed for a local tool | Long suites block one request; no live progress |
 | Executor separate from validators | Pure, unit-testable checks; new checks never touch network code | The captured response is held in memory (bounded by 1 MiB) |
-| Strict outbound policy | Safe by default | Your own localhost/LAN services cannot be targeted (only the mock API) |
+| Strict outbound policy, permission once per site | Safe by default, yet no `.env` edit to test a new API | One click per new website; local APIs need their port allowed; the LAN cannot be targeted |
 | Unique names | Readable reports, idempotent seeding by name | Names must be distinct |
 | Independent tests (no chaining) | Every test is repeatable on its own | A login token cannot be passed to the next test |
 | Mock API in the same process | One command, one port | The mock shares the app's server threads |
@@ -891,10 +1014,6 @@ A few of these decisions in more detail:
   either setup (`run.sh` uses `shasum` when `sha256sum` is missing). On Windows, use Docker
   Desktop: the Docker setup is prepared for Windows (line endings, volumes, ports) but has not
   been run on a Windows machine yet. `./run.sh` itself needs bash (WSL on Windows).
-- **Known issue:** a dashboard request with a `Host` header that is not in
-  `APITF_TRUSTED_HOSTS` (for example opening `http://0.0.0.0:5050`) is rejected with
-  `500 Internal Server Error` instead of `400 Bad Request`, because the error page is rendered
-  without a URL adapter. The request is still refused; REST API requests correctly get `400`.
 
 Design assumptions:
 
@@ -907,14 +1026,17 @@ Design assumptions:
 - Test case, suite and environment names are unique (case-insensitive).
 - Swagger UI 5 is vendored under `app/static/vendor/` (Apache-2.0, license and notice files
   included) so the documentation works offline.
+- Chart.js 4.6.1 is vendored under `app/static/vendor/chartjs/` (MIT, license included,
+  checksum verified against npm) and loaded only on pages with charts. It injects no CSS
+  and uses no `eval`, so it works under the strict Content-Security-Policy. Chart colours
+  come from the theme; the status and line colours were checked for colour-blind
+  separation, and statuses always carry a text label too.
 
 ## Future improvements
 
-- Fix the Host-header known issue (return `400` instead of `500` on dashboard pages).
 - Pass values between tests (for example a login token) and import tests from OpenAPI or
   Postman collections.
 - A background job queue with live progress, scheduled runs, and parallel execution with
   per-host concurrency limits.
 - User accounts and roles; Alembic migrations and PostgreSQL for teams.
-- An opt-in allowlist for specific local services and support for custom CA bundles.
-- Result trends and flaky-test detection.
+- Support for custom CA bundles.

@@ -24,6 +24,9 @@ dependencies:
   # Request execution and validation
   - requests=2.34
   - urllib3=2
+  # Trusted CA bundle used to verify HTTPS targets. 2026.10.18 removed the
+  # compromised emSign roots (GHSA-6q48-6c7w-9gw2); never resolve an older one.
+  - certifi>=2026.10.18
   - jsonschema=4.26
   # Tests and linting of the framework itself
   - pytest=9.1
