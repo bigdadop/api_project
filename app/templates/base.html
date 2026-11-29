@@ -1,7 +1,7 @@
 {% from "_macros.html" import icon %}
 {%- set endpoint = request.endpoint or "" -%}
 {%- macro nav_link(target, label, icon_name, active) -%}
-<a href="{{ url_for(target) }}" class="{{ 'active' if active }}"{% if active %} aria-current="page"{% endif %}>{{ icon(icon_name) }}<span>{{ label }}</span></a>
+<a href="{{ url_for(target) }}" class="{{ 'active' if active }}" title="{{ label }}"{% if active %} aria-current="page"{% endif %}>{{ icon(icon_name) }}<span class="nav-label">{{ label }}</span></a>
 {%- endmacro -%}
 <!doctype html>
 <html lang="en">
@@ -11,17 +11,21 @@
   <title>{% block title %}Dashboard{% endblock %} &middot; API Testing Framework</title>
   <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  {#- Not deferred on purpose: applies the saved theme before the first paint. #}
+  <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
   <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+  {% block page_scripts %}{% endblock %}
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="app">
-  <aside class="sidebar">
+  <aside class="sidebar" id="sidebar" aria-label="Sidebar">
     <a class="brand" href="{{ url_for('dashboard.overview') }}">
       <img class="brand-mark" src="{{ url_for('static', filename='img/favicon.svg') }}" alt="">
       <span class="brand-name">API Testing<small>Framework v{{ app_version }}</small></span>
     </a>
     <nav class="nav" aria-label="Main">
+      {{ nav_link("dashboard.quick_test", "Quick test", "bolt", endpoint in ("dashboard.quick_test", "dashboard.quick_test_submit")) }}
       {{ nav_link("dashboard.overview", "Overview", "overview", endpoint == "dashboard.overview") }}
       <div class="nav-section">Build</div>
       {{ nav_link("dashboard.test_case_list", "Test cases", "tests", endpoint.startswith("dashboard.test_case")) }}
@@ -33,6 +37,7 @@
       {{ nav_link("dashboard.reports_page", "Reports", "reports", endpoint == "dashboard.reports_page") }}
       <div class="nav-section">Reference</div>
       {{ nav_link("dashboard.api_docs", "API docs", "docs", False) }}
+      {{ nav_link("dashboard.settings_page", "Settings", "settings", endpoint == "dashboard.settings_page") }}
     </nav>
     <div class="sidebar-footer">
       <div><span class="live-dot" aria-hidden="true"></span>Local mode</div>
@@ -40,7 +45,24 @@
       <div>No authentication &mdash; keep it local</div>
     </div>
   </aside>
+  <div class="drawer-backdrop" data-drawer-close hidden></div>
   <div class="main">
+    <header class="topbar">
+      <button type="button" class="icon-btn js-only only-mobile" data-drawer-toggle aria-controls="sidebar" aria-expanded="false" aria-label="Open menu">{{ icon("menu") }}</button>
+      <button type="button" class="icon-btn js-only only-desktop" data-sidebar-toggle aria-controls="sidebar" aria-expanded="true" aria-label="Collapse sidebar">{{ icon("sidebar") }}</button>
+      <div class="topbar-title">{{ self.title() }}</div>
+      <div class="topbar-actions">
+        {% if ai is defined and ai.enabled %}
+        <a class="ai-pill ai-{{ 'ready' if ai.ready else 'offline' }}" href="{{ url_for('dashboard.settings_page') }}#ai" title="{{ ai.message or ('Local model ' ~ ai.model ~ (' on the ' ~ ai.processor if ai.processor else '')) }}">{{ icon("sparkle") }}<span class="hide-narrow">AI: {{ ai.label }}</span></a>
+        {% endif %}
+        <button type="button" class="icon-btn js-only theme-toggle" data-theme-toggle aria-label="Colour theme: follow system">
+          <span class="theme-icon theme-icon-system">{{ icon("monitor") }}</span>
+          <span class="theme-icon theme-icon-light">{{ icon("sun") }}</span>
+          <span class="theme-icon theme-icon-dark">{{ icon("moon") }}</span>
+        </button>
+        <a class="btn btn-primary btn-sm" href="{{ url_for('dashboard.run_page') }}">{{ icon("play") }}<span class="hide-narrow">Run tests</span></a>
+      </div>
+    </header>
     <main id="main" class="content">
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}

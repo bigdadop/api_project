@@ -109,7 +109,7 @@
         <div class="card-body form-grid">
           <div class="field{% if errors.get('expected_status_code') %} has-error{% endif %}">
             <label for="expected_status_code">Status code</label>
-            <input class="input" id="expected_status_code" name="expected_status_code" value="{{ values.get('expected_status_code', '') }}" placeholder="200 or 200, 201">
+            <input class="input" id="expected_status_code" name="expected_status_code" value="{{ values.get('expected_status_code', '') }}" placeholder="200, 2xx or 200, 201">
             {{ field_error(errors, "expected_status_code") }}
           </div>
           <div class="field{% if errors.get('expected_response_time_ms') %} has-error{% endif %}">

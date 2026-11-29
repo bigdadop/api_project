@@ -12,7 +12,7 @@ from typing import Any
 
 from flask import Flask
 
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 
 def create_app(overrides: Mapping[str, Any] | None = None) -> Flask:

@@ -143,6 +143,14 @@ def expected_errors(expected: Mapping[str, Any]) -> Details:
         except PathSyntaxError as exc:
             details.append({"field": field, "message": str(exc)})
         details += matcher_errors(rule, field)
+    pattern = (expected.get("body_text") or {}).get("matches")
+    if pattern is not None:
+        try:
+            re.compile(pattern)
+        except re.error as exc:
+            details.append(
+                {"field": "expected.body_text.matches", "message": f"Not a valid regular expression ({exc})"}
+            )
     if "json_schema" in expected:
         problem = schema_error(expected["json_schema"])
         if problem:

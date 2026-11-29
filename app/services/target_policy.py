@@ -11,9 +11,15 @@ test cases, so every destination is checked twice:
    rebinding between the first check and the connection.
 
 Loopback, private, link-local, multicast, reserved and cloud-metadata
-addresses are always blocked. The single exception is the bundled mock API:
-plain HTTP to exactly ``127.0.0.1:<app port>`` with a path under
-``/mock/api/``. The allowlist can never re-enable non-public addresses.
+addresses are always blocked, with two narrow exceptions:
+
+* the bundled mock API: plain HTTP to exactly ``127.0.0.1:<app port>`` with a
+  path under ``/mock/api/``;
+* opt-in local ports: ``localhost``, ``127.0.0.1`` or ``[::1]`` on a port the
+  operator explicitly allowed (never the framework's own port). A redirect from
+  a public site can never lead into such a local service.
+
+The host allowlist can never re-enable non-public addresses.
 """
 
 from __future__ import annotations
@@ -57,12 +63,24 @@ _ENCODED_PATH_TRICKS = re.compile(r"%(2e|2f|5c)", re.IGNORECASE)
 _HOST_CHARS = re.compile(r"^[a-z0-9.\-:]+$")
 
 
-class TargetPolicyError(Exception):
-    """A destination was rejected by the policy (or could not be resolved)."""
+LOCAL_HOSTNAMES = frozenset({"localhost", "127.0.0.1", "::1"})
 
-    def __init__(self, message: str, code: str = "BLOCKED_DESTINATION") -> None:
+
+class TargetPolicyError(Exception):
+    """A destination was rejected by the policy (or could not be resolved).
+
+    ``host`` and ``port`` are set when the destination was refused only because
+    it is not allowed yet (``HOST_NOT_ALLOWED``), so the dashboard can offer to
+    allow exactly that site.
+    """
+
+    def __init__(
+        self, message: str, code: str = "BLOCKED_DESTINATION", *, host: str | None = None, port: int | None = None
+    ) -> None:
         super().__init__(message)
         self.code = code
+        self.host = host
+        self.port = port
 
 
 def parse_ip(host: str) -> IPAddress | None:
@@ -185,6 +203,7 @@ class CheckedTarget:
     port: int
     addresses: tuple[str, ...]
     via_mock_exception: bool
+    via_local_exception: bool = False
 
 
 def _system_resolver(host: str, port: int) -> Iterable[Any]:
@@ -197,27 +216,42 @@ class TargetPolicy:
         allowed_hosts: Iterable[str] = (),
         mock_target: MockTarget | None = None,
         resolver: Resolver | None = None,
+        *,
+        local_ports: Iterable[int] = (),
+        own_port: int | None = None,
     ) -> None:
         self.allow_rules = tuple(AllowRule.parse(entry) for entry in allowed_hosts)
         self.mock_target = mock_target
         self._resolver = resolver or _system_resolver
+        self.own_port = own_port
+        # The framework's own port can never be opened this way (it serves its API).
+        self.local_ports = frozenset(port for port in local_ports if port != own_port)
 
     @classmethod
-    def from_config(cls, config: Mapping[str, Any]) -> TargetPolicy:
+    def from_config(
+        cls, config: Mapping[str, Any], *, extra_hosts: Iterable[str] = (), local_ports: Iterable[int] = ()
+    ) -> TargetPolicy:
+        """Policy from ``.env`` settings plus permissions given in the dashboard (if any)."""
         mock = MockTarget(MOCK_API_HOST, int(config["PORT"])) if config["MOCK_API_ENABLED"] else None
-        return cls(config["ALLOWED_TARGET_HOSTS"], mock)
+        hosts = [*config["ALLOWED_TARGET_HOSTS"], *extra_hosts]
+        return cls(hosts, mock, local_ports=local_ports, own_port=int(config["PORT"]))
 
     def describe(self) -> dict[str, Any]:
         """Human-readable summary of the policy (shown on the dashboard)."""
         return {
             "allowed_hosts": [str(rule) for rule in self.allow_rules],
             "mock_api_exception": self.mock_target.base_url if self.mock_target else None,
+            "local_ports": sorted(self.local_ports),
         }
 
     # -- pre-request check ---------------------------------------------------
 
-    def check_url(self, url: str) -> CheckedTarget:
-        """Validate a destination URL; raise :class:`TargetPolicyError` if it is not allowed."""
+    def check_url(self, url: str, *, allow_local: bool = True) -> CheckedTarget:
+        """Validate a destination URL; raise :class:`TargetPolicyError` if it is not allowed.
+
+        ``allow_local=False`` is used for redirect hops of a request that did not
+        start on this computer: a public site must never redirect into a local service.
+        """
         if len(url) > MAX_URL_LENGTH:
             raise TargetPolicyError(f"URL is longer than {MAX_URL_LENGTH} characters", code="INVALID_URL")
         if _UNSAFE_URL_CHARS.search(url):
@@ -245,6 +279,17 @@ class TargetPolicy:
             self._check_mock_path(parsed.path or "/")
             return CheckedTarget(url, scheme, host, port, (host,), via_mock_exception=True)
 
+        if host in LOCAL_HOSTNAMES:
+            if port in self.local_ports:
+                if not allow_local:
+                    raise TargetPolicyError(
+                        f"A redirect tried to reach the local service at {host}:{port}; redirects from "
+                        "a site on the internet into this computer are always blocked"
+                    )
+                loopback = ("::1",) if host == "::1" else ("127.0.0.1",)
+                return CheckedTarget(url, scheme, host, port, loopback, False, via_local_exception=True)
+            raise TargetPolicyError(self._local_port_message(host, port))
+
         if host in METADATA_HOSTNAMES:
             raise TargetPolicyError(f"'{host}' is a cloud metadata hostname and is always blocked")
         if host == "localhost" or host.endswith(".localhost"):  # always loopback (RFC 6761)
@@ -255,7 +300,9 @@ class TargetPolicy:
             if reason:
                 raise TargetPolicyError(self._non_public_message(f"Destination {literal}", reason))
         if not any(rule.matches(host, port) for rule in self.allow_rules):
-            raise TargetPolicyError(self._not_allowed_message(host, port), code="HOST_NOT_ALLOWED")
+            raise TargetPolicyError(
+                self._not_allowed_message(host, port), code="HOST_NOT_ALLOWED", host=host, port=port
+            )
 
         addresses = self._resolve(host, port)
         for address in addresses:
@@ -274,6 +321,8 @@ class TargetPolicy:
         host = host.lower().strip("[]").rstrip(".")
         if self.mock_target and (host, port) == (self.mock_target.host, self.mock_target.port) and ip.is_loopback:
             return
+        if host in LOCAL_HOSTNAMES and port in self.local_ports and ip.is_loopback:
+            return  # an opted-in local API (check_url already refused redirects into it)
         reason = non_public_reason(ip)
         if reason:
             raise TargetPolicyError(
@@ -318,6 +367,18 @@ class TargetPolicy:
             message += f"; the only local exception is the bundled mock API at {self.mock_target.base_url}"
         return message
 
+    def _local_port_message(self, host: str, port: int) -> str:
+        if port == self.own_port:
+            return f"{host}:{port} is this framework's own port and is always blocked" + (
+                f"; the only exception is the bundled mock API at {self.mock_target.base_url}"
+                if self.mock_target
+                else ""
+            )
+        return (
+            f"'{host}' on port {port} is a loopback (local) address. Local APIs are blocked unless you allow "
+            "their port (Settings, Local APIs); other local ports stay blocked"
+        )
+
     def _not_allowed_message(self, host: str, port: int) -> str:
         if any(rule.matches_host(host) for rule in self.allow_rules):
             return (
@@ -325,6 +386,7 @@ class TargetPolicy:
                 "APITF_ALLOWED_TARGET_HOSTS to permit it"
             )
         return (
-            f"Host '{host}' is not in the target allowlist. Add it to APITF_ALLOWED_TARGET_HOSTS "
+            f"Host '{host}' is not in the target allowlist. Allow it once in the dashboard "
+            "(Quick test or Settings) or add it to APITF_ALLOWED_TARGET_HOSTS "
             "(only for APIs you are authorized to test)"
         )

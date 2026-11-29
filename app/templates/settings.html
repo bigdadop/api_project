@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf_field, empty_state %}
+{% block title %}Settings{% endblock %}
+{% block heading %}Settings{% endblock %}
+{% block subtitle %}<p class="subtitle">Which destinations your tests may call. Internal network, loopback and cloud metadata addresses are always blocked, whatever is allowed here.</p>{% endblock %}
+
+{% block content %}
+<div class="grid grid-2">
+  <section class="card" id="sites" aria-labelledby="sites-title">
+    <div class="card-header">
+      <div>
+        <h2 id="sites-title">{{ icon("environments") }} Allowed websites</h2>
+        <p class="muted small">Asked once per site in Quick test, then remembered. Only allow APIs you are authorized to test.</p>
+      </div>
+    </div>
+    {% if sites or env_hosts %}
+    <div class="card-body flush">
+      <table class="table table-compact">
+        <thead><tr><th>Website</th><th>Added</th><th class="actions"><span class="sr-only">Actions</span></th></tr></thead>
+        <tbody>
+        {% for site in sites %}
+          <tr>
+            <td><span class="mono">{{ site.host }}{% if site.port %}:{{ site.port }}{% endif %}</span>{% if site.include_subdomains %}<div class="cell-sub">and its subdomains</div>{% endif %}</td>
+            <td class="nowrap muted small">{{ site.created_at | dt }}</td>
+            <td class="actions">
+              <form method="post" action="{{ url_for('dashboard.remove_site', site_id=site.id) }}" data-confirm="Remove {{ site.label }}? Tests will ask again before calling it.">
+                {{ csrf_field() }}
+                <button class="btn btn-sm btn-danger" type="submit">{{ icon("trash") }} Remove</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+        {% for host in env_hosts %}
+          <tr>
+            <td><span class="mono">{{ host }}</span><div class="cell-sub">from <code>APITF_ALLOWED_TARGET_HOSTS</code> in .env</div></td>
+            <td class="muted small">&mdash;</td>
+            <td class="actions muted small">edit .env</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      {{ empty_state("environments", "No websites allowed yet", "Run a Quick test against any public API; the first run asks for permission. You can also add a site below.") }}
+    {% endif %}
+    <div class="card-footer">
+      <form method="post" action="{{ url_for('dashboard.allow_site') }}" class="toolbar mb-0">
+        {{ csrf_field() }}
+        <div class="field grow">
+          <label for="site-host">Website</label>
+          <input class="input" id="site-host" name="host" value="{{ prefill_host }}" placeholder="api.example.com" required autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="site-port">Port <span class="label-hint">(optional)</span></label>
+          <input class="input" id="site-port" name="port" inputmode="numeric" placeholder="80 / 443" value="{{ prefill_port or '' }}">
+        </div>
+        <label class="checkbox"><input type="checkbox" name="include_subdomains" value="1"> Include subdomains</label>
+        <button class="btn" type="submit">{{ icon("plus") }} Allow</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="card" id="local-apis" aria-labelledby="local-title">
+    <div class="card-header">
+      <div>
+        <h2 id="local-title">{{ icon("database") }} Local APIs</h2>
+        <p class="muted small">Off by default. Allow the exact port of an API running on this computer, such as 3000.</p>
+      </div>
+    </div>
+    {% if local_ports %}
+    <div class="card-body flush">
+      <table class="table table-compact">
+        <thead><tr><th>Port</th><th>Reachable as</th><th class="actions"><span class="sr-only">Actions</span></th></tr></thead>
+        <tbody>
+        {% for entry in local_ports %}
+          <tr>
+            <td class="mono">{{ entry.port }}</td>
+            <td class="mono small">localhost:{{ entry.port }} &middot; 127.0.0.1:{{ entry.port }} &middot; [::1]:{{ entry.port }}</td>
+            <td class="actions">
+              <form method="post" action="{{ url_for('dashboard.remove_local_port', entry_id=entry.id) }}" data-confirm="Block local port {{ entry.port }} again?">
+                {{ csrf_field() }}
+                <button class="btn btn-sm btn-danger" type="submit">{{ icon("trash") }} Remove</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      {{ empty_state("database", "Local APIs are blocked", "Add a port below to test an API running on this computer.") }}
+    {% endif %}
+    <div class="card-body">
+      <ul class="small muted mb-0 rules-list">
+        <li>Only <code>localhost</code>, <code>127.0.0.1</code> and <code>[::1]</code> on the listed ports; other local ports and your home network stay blocked.</li>
+        <li>Port {{ own_port }} (this framework) can never be added.</li>
+        <li>A website on the internet can never redirect a test into a local API.</li>
+      </ul>
+    </div>
+    <div class="card-footer">
+      <form method="post" action="{{ url_for('dashboard.allow_local_port') }}" class="toolbar mb-0">
+        {{ csrf_field() }}
+        <div class="field grow">
+          <label for="local-port">Port</label>
+          <input class="input" id="local-port" name="port" inputmode="numeric" placeholder="3000" required>
+        </div>
+        <button class="btn" type="submit">{{ icon("plus") }} Allow port</button>
+      </form>
+    </div>
+  </section>
+</div>
+
+<section class="card mt-3" id="ai" aria-labelledby="ai-title">
+  <div class="card-header">
+    <div>
+      <h2 id="ai-title">{{ icon("sparkle") }} AI assistant</h2>
+      <p class="muted small">Explains failed tests and turns plain-English descriptions into checks, with a free model running on this computer. Nothing is sent to the internet.</p>
+    </div>
+    <span class="badge {{ 'badge-passed' if ai_detail.ready else ('badge-neutral' if not ai_detail.enabled else 'badge-error') }}">{{ 'ready' if ai_detail.ready else ('off' if not ai_detail.enabled else 'not ready') }}</span>
+  </div>
+  <div class="card-body">
+    <dl class="kv">
+      <dt>Status</dt><dd>{% if ai_detail.ready %}Ready{% if ai_detail.processor %}, model loaded on the <strong>{{ ai_detail.processor }}</strong>{% else %}; the model loads on first use{% endif %}{% else %}{{ ai_detail.message }}{% endif %}</dd>
+      <dt>Model</dt><dd><code>{{ ai_detail.model }}</code>{% if ai_detail.enabled and ai_detail.reachable %} &middot; {{ "installed" if ai_detail.model_installed else "not installed" }}{% endif %}</dd>
+      <dt>Ollama</dt><dd><code>{{ ai_base_url }}</code>{% if ai_detail.version %} &middot; version {{ ai_detail.version }}{% if not ai_detail.version_ok %} (0.31.2 or newer needed){% endif %}{% endif %}</dd>
+      <dt>Privacy</dt><dd>Only data that is already redacted (as stored in the history) is sent to the model. Its answers are suggestions shown as text; they never run or save anything.</dd>
+    </dl>
+    {% if not ai_detail.ready %}
+    <ol class="small mt-2 mb-0 rules-list">
+      <li>Install Ollama 0.31.2 or newer (<code>ollama.com</code>) and run <code>ollama pull {{ ai_detail.model }}</code>.</li>
+      <li>Set <code>APITF_AI_ENABLED=true</code> in <code>.env</code> (optional: <code>APITF_AI_MODEL</code>, <code>APITF_AI_BASE_URL</code>) and restart the app.</li>
+    </ol>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
