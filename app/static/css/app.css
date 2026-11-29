@@ -563,3 +563,43 @@ html.js .flash-list .alert {
 html.js .flash-list .alert.is-leaving { animation: toast-out 0.2s ease forwards; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
 @keyframes toast-out { to { opacity: 0; transform: translateX(16px); } }
+
+/* ---- Motion -------------------------------------------------------------
+   Only opacity and transform are animated (smooth and cheap). Page changes
+   cross-fade with View Transitions where the browser supports them (Chrome,
+   Edge, Safari; elsewhere pages simply load as before). The sidebar and top bar
+   keep their own transition names, so only the content fades. Everything is
+   switched off when the operating system asks for reduced motion. */
+
+@view-transition { navigation: auto; }
+.sidebar { view-transition-name: sidebar; }
+.topbar { view-transition-name: topbar; }
+::view-transition-old(root),
+::view-transition-new(root) { animation-duration: 0.18s; animation-timing-function: var(--ease); }
+
+.content .card,
+.content .result { animation: rise-in 0.26s var(--ease) both; }
+.content .grid > :nth-child(2) { animation-delay: 40ms; }
+.content .grid > :nth-child(3) { animation-delay: 80ms; }
+.content .grid > :nth-child(4) { animation-delay: 120ms; }
+@keyframes rise-in { from { opacity: 0; transform: translateY(6px); } }
+
+a.stat { transition: transform 0.18s var(--ease), box-shadow 0.18s ease, border-color 0.18s ease; }
+a.stat:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
+.btn { transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s ease; }
+.btn:active:not([disabled]) { transform: scale(0.98); }
+.nav a { transition: background-color 0.15s ease, color 0.15s ease; }
+.table tbody tr, .result > summary { transition: background-color 0.12s ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+  }
+  /* The loading spinner still turns (slowly): it tells the user a run is in progress. */
+  .btn.is-loading::before { animation-duration: 2s !important; animation-iteration-count: infinite !important; }
+  a.stat:hover, .btn:active:not([disabled]) { transform: none; }
+}
