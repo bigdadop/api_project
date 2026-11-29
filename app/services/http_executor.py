@@ -35,7 +35,7 @@ from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
 from urllib3.exceptions import ReadTimeoutError
 
 from .redaction import is_sensitive_key
-from .target_policy import TargetPolicy, TargetPolicyError
+from .target_policy import CheckedTarget, TargetPolicy, TargetPolicyError
 
 ALLOWED_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 USER_AGENT = "APITestingFramework/1.0"
@@ -50,9 +50,11 @@ _TEXTUAL_TYPES = ("json", "xml", "javascript", "x-www-form-urlencoded", "yaml", 
 class ExecutionError(Exception):
     """The request could not be completed (blocked, timed out, refused, too large...)."""
 
-    def __init__(self, code: str, message: str) -> None:
+    def __init__(self, code: str, message: str, *, blocked: dict[str, Any] | None = None) -> None:
         super().__init__(message)
         self.code = code
+        # Set when a destination still needs the user's permission: {"host", "port", "url", "after_redirects"}.
+        self.blocked = blocked
 
 
 @dataclass(frozen=True)
@@ -206,9 +208,13 @@ class RequestExecutor:
         started = time.perf_counter()
         deadline = time.monotonic() + timeout
         redirects: list[RedirectHop] = []
+        started_local: bool | None = None
         with self._session() as session:
             while True:
-                self._check_destination(url)
+                # A request that starts on a public site may never be redirected into a local service.
+                checked = self._check_destination(url, allow_local=started_local is not False, hops=len(redirects))
+                if started_local is None:
+                    started_local = checked.via_local_exception
                 response = self._send(session, method, url, headers, body, deadline, timeout)
                 try:
                     location = response.headers.get("Location")
@@ -241,11 +247,14 @@ class RequestExecutor:
         session.mount("https://", adapter)
         return session
 
-    def _check_destination(self, url: str) -> None:
+    def _check_destination(self, url: str, *, allow_local: bool, hops: int) -> CheckedTarget:
         try:
-            self.policy.check_url(url)
+            return self.policy.check_url(url, allow_local=allow_local)
         except TargetPolicyError as exc:
-            raise ExecutionError(exc.code, str(exc)) from None
+            blocked = None
+            if exc.code == "HOST_NOT_ALLOWED" and exc.host:
+                blocked = {"host": exc.host, "port": exc.port, "url": url, "after_redirects": hops}
+            raise ExecutionError(exc.code, str(exc), blocked=blocked) from None
 
     def _send(
         self,

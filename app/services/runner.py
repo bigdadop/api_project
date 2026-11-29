@@ -34,8 +34,8 @@ from .http_executor import ExecutionError, ExecutionLimits, HttpRequestSpec, Htt
 from .redaction import REDACTED, Redactor
 from .reports import write_reports
 from .secret_store import known_secret_values, lookup_secrets
+from .site_permissions import build_policy
 from .substitution import SubstitutionError, VariableContext, substitute, substitute_text
-from .target_policy import TargetPolicy
 from .validators import PathSyntaxError, ValidationOutcome, parse_path, run_validations
 
 logger = logging.getLogger(__name__)
@@ -58,7 +58,8 @@ class CaseDefinition:
 class RunCoordinator:
     def __init__(self, config: Mapping[str, Any]) -> None:
         self.config = config
-        self.policy = TargetPolicy.from_config(config)
+        # .env allowlist + websites and local ports the user allowed in the dashboard
+        self.policy = build_policy(config)
         self.executor = RequestExecutor(self.policy, ExecutionLimits.from_config(config))
         self.redactor = Redactor(known_secret_values(), config["EXTRA_REDACT_KEYS"])
 
@@ -211,6 +212,13 @@ class RunCoordinator:
         except (SubstitutionError, ExecutionError) as exc:
             result.error_code = getattr(exc, "code", "ERROR")
             result.summary = redactor.text(str(exc))
+            blocked = getattr(exc, "blocked", None)
+            if blocked:
+                # Which site still needs the user's permission (also after a redirect).
+                result.request_snapshot = {
+                    **(result.request_snapshot or {}),
+                    "blocked_destination": {**blocked, "url": redactor.url(blocked["url"])},
+                }
         except Exception:  # one broken test must not abort the rest of the suite
             logger.exception("Unexpected error while running test '%s'", case.name)
             result.status = "error"

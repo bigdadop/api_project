@@ -116,14 +116,23 @@
     </section>
 
     <section class="card" aria-labelledby="policy-title">
-      <div class="card-header"><h2 id="policy-title">{{ icon("shield") }} Outbound request policy</h2></div>
+      <div class="card-header">
+        <h2 id="policy-title">{{ icon("shield") }} Outbound request policy</h2>
+        <a class="btn btn-sm btn-ghost" href="{{ url_for('dashboard.settings_page') }}">Manage</a>
+      </div>
       <div class="card-body">
         <dl class="kv">
           <dt>Allowlist</dt>
           <dd>
             {% if policy.allowed_hosts %}
               {% for host in policy.allowed_hosts %}<code>{{ host }}</code> {% endfor %}
-            {% else %}<span class="muted">Empty &mdash; no external hosts</span>{% endif %}
+            {% else %}<span class="muted">None yet &mdash; Quick test asks once per site</span>{% endif %}
+          </dd>
+          <dt>Local APIs</dt>
+          <dd>
+            {% if policy.local_ports %}
+              {% for port in policy.local_ports %}<code>localhost:{{ port }}</code> {% endfor %}
+            {% else %}<span class="muted">Blocked (opt in per port in Settings)</span>{% endif %}
           </dd>
           <dt>Local exception</dt>
           <dd>{% if mock_url %}<code>{{ policy.mock_api_exception }}</code>{% else %}<span class="muted">Mock API disabled</span>{% endif %}</dd>

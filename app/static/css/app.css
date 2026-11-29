@@ -429,6 +429,9 @@ pre.code.short { max-height: 220px; }
 .pick-table tr.selected td { background: var(--primary-soft); }
 .order-buttons { display: inline-flex; gap: 0.25rem; }
 
+.rules-list { margin: 0; padding-left: 1.1rem; }
+.rules-list li + li { margin-top: 0.3rem; }
+
 /* ---- Pagination -------------------------------------------------------- */
 
 .pagination { display: flex; gap: 0.4rem; align-items: center; justify-content: space-between; padding: 0.75rem 1rem; border-top: 1px solid var(--border); font-size: 0.85rem; color: var(--text-muted); flex-wrap: wrap; }

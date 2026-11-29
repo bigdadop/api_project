@@ -254,6 +254,21 @@ def test_run_with_status_class_and_body_text_checks(client, mock_environment):
     ]
 
 
+def test_blocked_site_is_reported_so_it_can_be_allowed(client):
+    payload = {
+        "test_case": {
+            "method": "GET",
+            "url": "https://www.example.com/?token=abc12345",
+            "expected": {"status_code": 200},
+        }
+    }
+    result = post(client, "/api/v1/runs", payload).get_json()["results"][0]
+    assert (result["status"], result["error_code"]) == ("error", "HOST_NOT_ALLOWED")
+    blocked = result["request"]["blocked_destination"]
+    assert (blocked["host"], blocked["port"], blocked["after_redirects"]) == ("www.example.com", 443, 0)
+    assert "abc12345" not in blocked["url"]  # stored URLs are redacted like everything else
+
+
 def test_run_suite_and_history(client, mock_environment):
     ok = create_case(client, name="ok")["id"]
     bad = create_case(client, name="bad", expected={"status_code": 201})["id"]
