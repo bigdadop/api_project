@@ -8,7 +8,7 @@ from ...config import mock_api_base_url
 from ...services import history
 from ...services import test_management as service
 from ...services.secret_store import secret_status
-from ...services.target_policy import TargetPolicy
+from ...services.site_permissions import build_policy
 from ...web_security import API_DOCS_CSP
 from . import dashboard_bp
 
@@ -31,7 +31,7 @@ def overview():
         recent_runs=history.query_runs(limit=8).items,
         suites=service.list_suites(),
         environments=environments,
-        policy=TargetPolicy.from_config(config).describe(),
+        policy=build_policy(config).describe(),
         limits={
             "max_response_bytes": config["MAX_RESPONSE_BYTES"],
             "max_redirects": config["MAX_REDIRECTS"],

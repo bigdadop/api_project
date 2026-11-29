@@ -21,6 +21,7 @@ PAGES = [
     "/runs",
     "/reports",
     "/api/docs",
+    "/settings",
 ]
 
 
