@@ -2,11 +2,19 @@
    Plain CSS, no build step, no external fonts or CDNs. The page CSP forbids
    inline styles, so every visual rule lives in this file. */
 
+/* ---- Design tokens -----------------------------------------------------
+   Colours are chosen by role. The dark set is declared twice: under the OS
+   setting (unless the viewer picked Light) and under an explicit Dark choice,
+   so the theme switch wins both ways (html[data-theme], set by theme.js).
+   Text pairs meet WCAG AA (4.5:1). Chart status fills were checked with a
+   colour-blindness validator: passed vs failed stays apart for red-green
+   colour-blind viewers, and every bar also prints its counts as text. */
+
 :root {
-  --bg: #f4f6fb;
+  --bg: #f5f7fb;
   --surface: #ffffff;
-  --surface-2: #f8fafc;
-  --border: #e2e8f0;
+  --surface-2: #f1f4f9;
+  --border: #e3e8f0;
   --border-strong: #cbd5e1;
   --text: #0f172a;
   --text-muted: #5b6b80;
@@ -14,6 +22,10 @@
   --primary-hover: #4338ca;
   --primary-soft: #eef2ff;
   --on-primary: #ffffff;
+  --accent: #0891b2;
+  --accent-text: #0e7490;
+  --ai: #7c3aed;
+  --ai-soft: #f5f3ff;
   --success: #15803d;
   --success-soft: #dcfce7;
   --danger: #b91c1c;
@@ -22,33 +34,46 @@
   --warning-soft: #fef3c7;
   --info: #1d4ed8;
   --info-soft: #dbeafe;
-  --sidebar-bg: #0f172a;
+  --patch: #7c3aed;
+  --patch-soft: rgb(124 58 237 / 0.12);
+  --chart-pass: #10b981;
+  --chart-fail: #b91c1c;
+  --chart-error: #ca8a04;
+  --sidebar-bg: linear-gradient(180deg, #0f172a 0%, #1e1b4b 100%);
   --sidebar-text: #cbd5e1;
-  --sidebar-muted: #64748b;
-  --sidebar-active: #1e293b;
+  --sidebar-muted: #8391a7;
+  --sidebar-active: rgb(255 255 255 / 0.08);
+  --sidebar-accent: #818cf8;
+  --topbar-bg: rgb(245 247 251 / 0.85);
   --code-bg: #0f172a;
   --code-text: #e2e8f0;
-  --radius: 10px;
-  --radius-sm: 6px;
-  --shadow: 0 1px 2px rgb(15 23 42 / 0.06), 0 1px 3px rgb(15 23 42 / 0.08);
+  --radius: 12px;
+  --radius-sm: 8px;
+  --shadow: 0 1px 2px rgb(15 23 42 / 0.05), 0 1px 3px rgb(15 23 42 / 0.07);
+  --shadow-lg: 0 6px 16px rgb(15 23 42 / 0.10), 0 2px 4px rgb(15 23 42 / 0.06);
+  --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0b1120;
-    --surface: #111827;
-    --surface-2: #0f172a;
-    --border: #1f2a3c;
+  :root:not([data-theme="light"]) {
+    --bg: #0b1020;
+    --surface: #121a2b;
+    --surface-2: #182238;
+    --border: #243049;
     --border-strong: #334155;
-    --text: #e5e9f0;
+    --text: #e6eaf2;
     --text-muted: #94a3b8;
     --primary: #818cf8;
     --primary-hover: #a5b4fc;
     --primary-soft: rgb(129 140 248 / 0.14);
-    --on-primary: #0b1120;
+    --on-primary: #0b1020;
+    --accent: #22d3ee;
+    --accent-text: #22d3ee;
+    --ai: #a78bfa;
+    --ai-soft: rgb(167 139 250 / 0.14);
     --success: #4ade80;
     --success-soft: rgb(74 222 128 / 0.13);
     --danger: #f87171;
@@ -57,12 +82,57 @@
     --warning-soft: rgb(251 191 36 / 0.13);
     --info: #60a5fa;
     --info-soft: rgb(96 165 250 / 0.13);
+    --patch: #c4b5fd;
+    --patch-soft: rgb(196 181 253 / 0.13);
+    --chart-pass: #10b981;
+    --chart-fail: #dc2626;
+    --chart-error: #ca8a04;
     --sidebar-bg: #070b16;
-    --sidebar-active: #151f33;
+    --sidebar-active: rgb(255 255 255 / 0.07);
+    --topbar-bg: rgb(11 16 32 / 0.85);
     --code-bg: #070b16;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-lg: 0 8px 20px rgb(0 0 0 / 0.45);
     color-scheme: dark;
   }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0b1020;
+  --surface: #121a2b;
+  --surface-2: #182238;
+  --border: #243049;
+  --border-strong: #334155;
+  --text: #e6eaf2;
+  --text-muted: #94a3b8;
+  --primary: #818cf8;
+  --primary-hover: #a5b4fc;
+  --primary-soft: rgb(129 140 248 / 0.14);
+  --on-primary: #0b1020;
+  --accent: #22d3ee;
+  --accent-text: #22d3ee;
+  --ai: #a78bfa;
+  --ai-soft: rgb(167 139 250 / 0.14);
+  --success: #4ade80;
+  --success-soft: rgb(74 222 128 / 0.13);
+  --danger: #f87171;
+  --danger-soft: rgb(248 113 113 / 0.13);
+  --warning: #fbbf24;
+  --warning-soft: rgb(251 191 36 / 0.13);
+  --info: #60a5fa;
+  --info-soft: rgb(96 165 250 / 0.13);
+  --patch: #c4b5fd;
+  --patch-soft: rgb(196 181 253 / 0.13);
+  --chart-pass: #10b981;
+  --chart-fail: #dc2626;
+  --chart-error: #ca8a04;
+  --sidebar-bg: #070b16;
+  --sidebar-active: rgb(255 255 255 / 0.07);
+  --topbar-bg: rgb(11 16 32 / 0.85);
+  --code-bg: #070b16;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-lg: 0 8px 20px rgb(0 0 0 / 0.45);
+  color-scheme: dark;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -115,7 +185,7 @@ code { background: var(--surface-2); border: 1px solid var(--border); border-rad
   color: var(--sidebar-text); padding: 0.5rem 0.65rem; border-radius: 8px; font-size: 0.92rem;
 }
 .nav a:hover { background: var(--sidebar-active); color: #fff; text-decoration: none; }
-.nav a.active { background: var(--sidebar-active); color: #fff; box-shadow: inset 3px 0 0 #818cf8; }
+.nav a.active { background: var(--sidebar-active); color: #fff; box-shadow: inset 3px 0 0 var(--sidebar-accent); }
 .nav .icon { width: 18px; height: 18px; opacity: 0.85; }
 .sidebar-footer { margin-top: auto; padding: 1rem 0.65rem 0; font-size: 0.75rem; color: var(--sidebar-muted); line-height: 1.6; }
 .sidebar-footer .mono { color: var(--sidebar-text); }
@@ -212,9 +282,8 @@ a.stat:hover { text-decoration: none; border-color: var(--primary); }
 .method-GET { color: var(--info); background: var(--info-soft); }
 .method-POST { color: var(--success); background: var(--success-soft); }
 .method-PUT { color: var(--warning); background: var(--warning-soft); }
-.method-PATCH { color: #7c3aed; background: rgb(124 58 237 / 0.12); }
+.method-PATCH { color: var(--patch); background: var(--patch-soft); }
 .method-DELETE { color: var(--danger); background: var(--danger-soft); }
-@media (prefers-color-scheme: dark) { .method-PATCH { color: #c4b5fd; } }
 
 .tag { display: inline-block; font-size: 0.72rem; padding: 0.05rem 0.45rem; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted); margin: 0.1rem 0.15rem 0 0; }
 a.tag:hover { border-color: var(--primary); color: var(--primary); text-decoration: none; }
@@ -222,9 +291,12 @@ a.tag:hover { border-color: var(--primary); color: var(--primary); text-decorati
 /* ---- Pass / fail ratio bar (SVG, sized by attributes) ----------------- */
 
 .ratio { display: block; width: 100%; min-width: 90px; height: 8px; border-radius: 4px; overflow: hidden; background: var(--border); }
-.ratio .seg-pass { fill: var(--success); }
-.ratio .seg-fail { fill: var(--danger); }
-.ratio .seg-error { fill: var(--warning); }
+/* Status fills use the validated chart colours; a surface-coloured edge keeps
+   neighbouring segments apart, and the counts are always printed beside the bar. */
+.ratio rect { stroke: var(--surface); stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.ratio .seg-pass { fill: var(--chart-pass); }
+.ratio .seg-fail { fill: var(--chart-fail); }
+.ratio .seg-error { fill: var(--chart-error); }
 .ratio-label { font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem; white-space: nowrap; }
 .ratio-lg { height: 12px; border-radius: 6px; }
 

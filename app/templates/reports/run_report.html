@@ -21,7 +21,9 @@
   .tile .label { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 700; }
   .tile .value { font-size: 20px; font-weight: 700; }
   .bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--border); margin-top: 14px; }
-  .bar span { display: block; height: 100%; } .bar .p { background: var(--pass); } .bar .f { background: var(--fail); } .bar .e { background: #d97706; }
+  /* Bar fills: colour-blind-checked chart colours, 2px gaps; the counts are printed as text too. */
+  .bar span { display: block; height: 100%; } .bar span + span { margin-left: 2px; }
+  .bar .p { background: #10b981; } .bar .f { background: #b91c1c; } .bar .e { background: #ca8a04; }
   table { width: 100%; border-collapse: collapse; background: var(--surface); }
   th, td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid var(--border); }
   th { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); background: #f8fafc; }
@@ -57,7 +59,9 @@
   </div>
   {% if total %}
   <div class="bar" role="img" aria-label="{{ run.passed }} passed, {{ run.failed }} failed, {{ run.errors }} errors">
-    <span class="p" style="width:{{ 100.0 * run.passed / total }}%"></span><span class="f" style="width:{{ 100.0 * run.failed / total }}%"></span><span class="e" style="width:{{ 100.0 * run.errors / total }}%"></span>
+    {%- if run.passed %}<span class="p" style="width:{{ 100.0 * run.passed / total }}%"></span>{% endif %}
+    {%- if run.failed %}<span class="f" style="width:{{ 100.0 * run.failed / total }}%"></span>{% endif %}
+    {%- if run.errors %}<span class="e" style="width:{{ 100.0 * run.errors / total }}%"></span>{% endif %}
   </div>
   {% endif %}
   {% if run.error_message %}<p class="no">{{ run.error_message }}</p>{% endif %}
