@@ -235,6 +235,25 @@ def test_run_ad_hoc_definition(client, mock_environment):
     assert (check["expected"], check["actual"], check["message"]) == (200, 404, "Expected status 200, got 404")
 
 
+def test_run_with_status_class_and_body_text_checks(client, mock_environment):
+    payload = {
+        "environment_id": mock_environment,
+        "test_case": {
+            "method": "GET",
+            "url": "{{base_url}}/health",
+            "expected": {"status_code": "2xx", "body_text": {"contains": "ok", "not_contains": "Traceback"}},
+        },
+    }
+    run = post(client, "/api/v1/runs", payload).get_json()
+    assert run["status"] == "passed", run["results"][0]["summary"]
+    checks = run["results"][0]["validations"]
+    assert [(c["check"], c["target"], c["passed"]) for c in checks] == [
+        ("status_code", None, True),
+        ("body_text", "contains", True),
+        ("body_text", "not_contains", True),
+    ]
+
+
 def test_run_suite_and_history(client, mock_environment):
     ok = create_case(client, name="ok")["id"]
     bad = create_case(client, name="bad", expected={"status_code": 201})["id"]
