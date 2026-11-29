@@ -175,11 +175,11 @@ def test_case_payload(form: Mapping[str, str]) -> tuple[dict[str, Any], FormErro
     expected: dict[str, Any] = {}
     status_text = form.get("expected_status_code", "").strip()
     if status_text:
-        try:
-            codes = [int(part) for part in re.split(r"[,\s]+", status_text) if part]
+        codes = parse_status_rules(status_text)
+        if codes is None:
+            errors["expected_status_code"] = "Enter a status code such as 200 or 2xx, or several like 200, 201"
+        else:
             expected["status_code"] = codes[0] if len(codes) == 1 else codes
-        except ValueError:
-            errors["expected_status_code"] = "Enter a status code such as 200, or several like 200, 201"
     time_text = form.get("expected_response_time_ms", "").strip()
     if time_text:
         try:
@@ -283,3 +283,16 @@ def environment_values(environment: Environment | None) -> dict[str, str]:
         "variables": format_lines(environment.variables or {}, "="),
         "secret_refs": format_lines(environment.secret_refs or {}, "="),
     }
+
+
+def parse_status_rules(text: str) -> list[int | str] | None:
+    """Parse "200", "2xx" or "200, 201, 3xx"; return None if any part is invalid."""
+    rules: list[int | str] = []
+    for part in (part for part in re.split(r"[,\s]+", text.strip().lower()) if part):
+        if re.fullmatch(r"[1-5]xx", part):
+            rules.append(part)
+        elif part.isdigit():
+            rules.append(int(part))
+        else:
+            return None
+    return rules or None

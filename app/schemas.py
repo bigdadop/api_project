@@ -16,6 +16,10 @@ SECRET_REF_PATTERN = "^APITF_SECRET_[A-Z0-9_]{1,64}$"
 _NAME = {"type": "string", "minLength": 1, "maxLength": 200}
 _DESCRIPTION = {"type": "string", "maxLength": 2000}
 _STATUS_CODE = {"type": "integer", "minimum": 100, "maximum": 599}
+_STATUS_RULE = {
+    "anyOf": [_STATUS_CODE, {"type": "string", "pattern": "^[1-5]xx$", "description": 'A class such as "2xx".'}]
+}
+_BODY_TEXT = {"type": "string", "minLength": 1, "maxLength": 1000}
 _SCALAR = {"type": ["string", "number", "boolean"]}
 
 MATCHER_SCHEMA = {
@@ -52,10 +56,10 @@ EXPECTED_SCHEMA = {
     "additionalProperties": False,
     "properties": {
         "status_code": {
-            "description": "Expected status code, or a list of acceptable codes.",
+            "description": 'Expected status code (404), class ("2xx") or a list of them ([200, "3xx"]).',
             "anyOf": [
-                _STATUS_CODE,
-                {"type": "array", "items": _STATUS_CODE, "minItems": 1, "maxItems": 20, "uniqueItems": True},
+                _STATUS_RULE,
+                {"type": "array", "items": _STATUS_RULE, "minItems": 1, "maxItems": 20, "uniqueItems": True},
             ],
         },
         "response_time_ms": {
@@ -75,6 +79,22 @@ EXPECTED_SCHEMA = {
             "maxProperties": 100,
             "description": "JSON path (e.g. 'items[0].name') to a literal value or matcher.",
             "additionalProperties": True,
+        },
+        "body_text": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": False,
+            "description": "Search the response body as text (works for HTML and plain text too).",
+            "properties": {
+                "contains": {**_BODY_TEXT, "description": "Text that must appear (case-sensitive)."},
+                "not_contains": {**_BODY_TEXT, "description": "Text that must not appear (case-sensitive)."},
+                "matches": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500,
+                    "description": "Python regular expression searched in the first 10,000 characters.",
+                },
+            },
         },
         "json_schema": {
             "type": ["object", "boolean"],

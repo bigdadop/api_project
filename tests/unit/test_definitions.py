@@ -195,3 +195,27 @@ def test_inline_test_case_is_validated_and_named():
     assert data["test_case"]["name"] == "Ad-hoc request"
     error = errors_for({"test_case": {"method": "GET", "url": "x", "expected": {}}}, run_request)
     assert error.code == "INVALID_RUN_REQUEST"
+
+
+# -- status classes and body_text ---------------------------------------------------
+
+
+@pytest.mark.parametrize("status", ["2xx", [200, "3xx"], ["4xx", "5xx"]])
+def test_status_classes_are_accepted(status):
+    assert check(valid_test_case(expected={"status_code": status}))["expected"]["status_code"] == status
+
+
+@pytest.mark.parametrize("status", ["2XX", "6xx", "200", "xx", ["2xx", "2xx"]])
+def test_invalid_status_classes_are_rejected(status):
+    assert "expected.status_code" in fields(errors_for(valid_test_case(expected={"status_code": status})))
+
+
+def test_body_text_rules_are_validated():
+    ok = check(valid_test_case(expected={"body_text": {"contains": "Google", "matches": "G.+e"}}))
+    assert ok["expected"]["body_text"] == {"contains": "Google", "matches": "G.+e"}
+    assert "expected.body_text" in fields(errors_for(valid_test_case(expected={"body_text": {}})))
+    empty = errors_for(valid_test_case(expected={"body_text": {"contains": ""}}))
+    assert "expected.body_text.contains" in fields(empty)
+    assert "expected.body_text" in fields(errors_for(valid_test_case(expected={"body_text": {"starts_with": "a"}})))
+    bad_regex = errors_for(valid_test_case(expected={"body_text": {"matches": "(unclosed"}}))
+    assert "expected.body_text.matches" in fields(bad_regex)

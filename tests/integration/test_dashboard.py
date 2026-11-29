@@ -137,6 +137,12 @@ def test_create_test_case_through_the_form(app, csrf_client):
     assert "Test case &#39;Dashboard test&#39; created." in page
 
 
+def test_form_accepts_status_classes(app, csrf_client):
+    assert csrf_client.post("/test-cases/new", data=dict(FORM, expected_status_code="2xx, 404")).status_code == 302
+    with app.app_context():
+        assert db.session.scalar(select(TestCase)).expected["status_code"] == ["2xx", 404]
+
+
 def test_form_errors_are_shown_next_to_fields_and_input_is_kept(csrf_client):
     data = dict(FORM, url="not-a-url", body="{broken", expected_status_code="abc")
     response = csrf_client.post("/test-cases/new", data=data)

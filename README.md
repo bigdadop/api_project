@@ -575,6 +575,7 @@ A test case as JSON (the format used by the REST API and by suite files):
     "response_time_ms": 1000,
     "headers": {"Content-Type": {"contains": "application/json"}},
     "body_fields": {"id": 1, "name": "Mechanical Keyboard", "price": {"type": "number", "gt": 0}},
+    "body_text": {"contains": "Keyboard", "not_contains": "error"},
     "json_schema": {"type": "object", "required": ["id", "name", "price"]}
   }
 }
@@ -585,6 +586,12 @@ A test case as JSON (the format used by the REST API and by suite files):
 - **Placeholders**: `{{name}}` resolves to `base_url`, an environment variable or a secret.
   Substitution is one literal pass: no expressions are evaluated and replaced values are
   never expanded again. Unknown variables fail the test before any request is sent.
+- **Status code**: an exact code (`404`), a class (`"2xx"` = any 200-299) or a list mixing
+  both (`[200, "3xx"]`).
+- **Body text** (`body_text`) searches the response body as text, so it also works for HTML
+  pages and plain text: `contains` and `not_contains` (case-sensitive, whole body) and
+  `matches` (a regular expression searched in the first 10,000 characters). Each rule is
+  reported as its own check.
 - **Body field paths**: `id`, `data.user.name`, `items[0].price`, `items[-1]`, `$.id`.
 - **Matchers** (all operators in one object must pass): `equals`, `not_equals`, `exists`,
   `type`, `contains`, `matches` (regex), `gt`, `gte`, `lt`, `lte`, `length`, `one_of`. A plain
