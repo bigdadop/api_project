@@ -39,6 +39,8 @@
   --chart-pass: #10b981;
   --chart-fail: #b91c1c;
   --chart-error: #ca8a04;
+  --series-1: #4f46e5;
+  --series-2: #0891b2;
   --sidebar-bg: linear-gradient(180deg, #0f172a 0%, #1e1b4b 100%);
   --sidebar-text: #cbd5e1;
   --sidebar-muted: #8391a7;
@@ -87,6 +89,8 @@
     --chart-pass: #10b981;
     --chart-fail: #dc2626;
     --chart-error: #ca8a04;
+    --series-1: #6366f1;
+    --series-2: #0891b2;
     --sidebar-bg: #070b16;
     --sidebar-active: rgb(255 255 255 / 0.07);
     --topbar-bg: rgb(11 16 32 / 0.85);
@@ -126,6 +130,8 @@
   --chart-pass: #10b981;
   --chart-fail: #dc2626;
   --chart-error: #ca8a04;
+  --series-1: #6366f1;
+  --series-2: #0891b2;
   --sidebar-bg: #070b16;
   --sidebar-active: rgb(255 255 255 / 0.07);
   --topbar-bg: rgb(11 16 32 / 0.85);
@@ -477,6 +483,57 @@ pre.code.short { max-height: 220px; }
   .kv { grid-template-columns: minmax(0, 1fr); }
   .kv dt { margin-top: 0.4rem; }
 }
+
+/* ---- Dashboard: range filter, KPI tiles, charts --------------------------
+   Chart colours follow docs in the token block: status fills for pass / fail /
+   error, and an indigo + cyan pair for two-line charts (both checked for
+   colour-blind separation in light and dark mode). */
+
+.filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 1rem; }
+.segmented { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.segmented a { padding: 0.3rem 0.75rem; font-size: 0.85rem; font-weight: 600; color: var(--text-muted); }
+.segmented a + a { border-left: 1px solid var(--border-strong); }
+.segmented a:hover { text-decoration: none; background: var(--surface-2); color: var(--text); }
+.segmented a.is-active { background: var(--primary); color: var(--on-primary); }
+.select.suite-filter { width: auto; max-width: 20rem; }
+
+.kpi { display: flex; flex-direction: column; }
+.stat-unit { font-size: 1rem; font-weight: 600; color: var(--text-muted); margin-left: 0.2rem; }
+.sparkline { display: block; width: 100%; height: 28px; margin-top: auto; padding-top: 0.6rem; overflow: visible; }
+.sparkline polyline { fill: none; stroke: var(--series-1); stroke-width: 2px; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.delta { font-weight: 650; white-space: nowrap; }
+.delta-good { color: var(--success); }
+.delta-bad { color: var(--danger); }
+.delta-flat { color: var(--text-muted); }
+
+.chart-card .card-header { align-items: flex-start; }
+.chart-box { position: relative; height: 230px; }
+.chart-hbar { height: auto; }
+.chart-rows-1 { height: 80px; } .chart-rows-2 { height: 120px; } .chart-rows-3 { height: 160px; }
+.chart-rows-4 { height: 200px; } .chart-rows-5 { height: 240px; }
+.chart-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; font-size: 0.8rem; color: var(--text-muted); }
+.chart-legend li { display: inline-flex; align-items: center; gap: 0.35rem; }
+.legend-mark { font-weight: 700; color: var(--text); }
+.swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.swatch-pass { background: var(--chart-pass); } .swatch-fail { background: var(--chart-fail); }
+.swatch-error { background: var(--chart-error); } .swatch-series-1 { background: var(--series-1); }
+.swatch-series-2 { background: var(--series-2); }
+.chart-table { margin-top: 0.75rem; font-size: 0.85rem; }
+.chart-table > summary { cursor: pointer; color: var(--primary); font-weight: 600; font-size: 0.82rem; }
+.chart-table[open] > summary { margin-bottom: 0.5rem; }
+.chart-table .table-wrap { max-height: 260px; overflow: auto; }
+
+.history-dots { display: inline-flex; gap: 3px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; }
+.dot-pass { background: var(--chart-pass); }
+.dot-fail { background: var(--chart-fail); box-shadow: inset 0 0 0 2px var(--surface); outline: 1px solid var(--chart-fail); }
+.case-trend { display: flex; align-items: center; gap: 0.9rem; }
+.case-spark { width: 140px; }
+.case-spark .sparkline { padding-top: 0; }
+.chart-bars { height: 200px; }
+.library { display: flex; flex-direction: column; gap: 0.4rem; }
+.library a { color: var(--text); }
+.library a strong { display: inline-block; min-width: 2.2rem; color: var(--primary); }
 
 /* ---- Quick test ---------------------------------------------------------- */
 

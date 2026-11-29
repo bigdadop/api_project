@@ -98,3 +98,53 @@
 </nav>
 {%- endif %}
 {%- endmacro %}
+
+{#- A small trend line drawn on the server as SVG (no JavaScript). Values that are
+    none are skipped. Decorative: the tile next to it states the numbers. #}
+{% macro sparkline(values) -%}
+{%- set vals = values | reject("none") | list -%}
+{%- if vals | length >= 2 -%}
+{%- set lo = vals | min -%}{%- set hi = vals | max -%}{%- set span = (hi - lo) or 1 -%}
+<svg class="sparkline" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true" focusable="false"><polyline points="{% for v in vals %}{{ (100.0 * loop.index0 / (vals | length - 1)) | round(2) }},{{ (26 - 24.0 * (v - lo) / span) | round(2) }} {% endfor %}"/></svg>
+{%- endif -%}
+{%- endmacro %}
+
+{#- Change against the previous period, with an arrow and words (never colour alone).
+    `better` says whether a rise is good ("up") or bad ("down", e.g. response time). #}
+{% macro delta(value, unit, better="up", period="") -%}
+{%- if value is not none -%}
+{%- set good = (value > 0 and better == "up") or (value < 0 and better == "down") -%}
+<span class="delta {{ 'delta-flat' if value == 0 else ('delta-good' if good else 'delta-bad') }}">
+  {%- if value > 0 %}&#9650;{% elif value < 0 %}&#9660;{% else %}&#9679;{% endif %} {{ value | abs }}{{ unit }}
+  <span class="sr-only">{{ "better" if good else ("no change" if value == 0 else "worse") }}</span>
+</span>{% if period %} <span class="muted">{{ period }}</span>{% endif %}
+{%- endif -%}
+{%- endmacro %}
+
+{#- A chart card: canvas drawn by static/js/charts.js from the JSON in data-chart, a
+    text summary for screen readers, and the same numbers as a table (works without
+    JavaScript). The caller block renders the table. #}
+{% macro chart_card(chart_id, title, spec, legend=[], hint="") -%}
+<section class="card chart-card" aria-labelledby="{{ chart_id }}-title">
+  <div class="card-header">
+    <div>
+      <h2 id="{{ chart_id }}-title">{{ title }}</h2>
+      {% if hint %}<p class="muted small">{{ hint }}</p>{% endif %}
+    </div>
+    {% if legend %}
+    <ul class="chart-legend">
+      {% for item in legend %}<li><span class="swatch swatch-{{ item.color }}" aria-hidden="true"></span>{% if item.mark %}<span class="legend-mark" aria-hidden="true">{{ item.mark }}</span>{% endif %}{{ item.label }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+  <div class="card-body">
+    <div class="chart-box chart-{{ spec.type }}{% if spec.type == 'hbar' %} chart-rows-{{ spec.labels | length }}{% endif %}">
+      <canvas id="{{ chart_id }}" role="img" aria-label="{{ spec.summary }}" data-chart='{{ spec | tojson }}'></canvas>
+    </div>
+    <details class="chart-table">
+      <summary>View as table</summary>
+      <div class="table-wrap">{{ caller() }}</div>
+    </details>
+  </div>
+</section>
+{%- endmacro %}

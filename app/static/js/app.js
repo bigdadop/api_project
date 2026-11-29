@@ -324,6 +324,27 @@
     syncAuth();
   }
 
+  // -- Count-up for headline numbers: <span data-count="92.5" data-decimals="1"> --
+  // The final number is already in the page; this only animates towards it.
+  var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!reduceMotion && window.requestAnimationFrame) {
+    document.querySelectorAll("[data-count]").forEach(function (element) {
+      var target = parseFloat(element.getAttribute("data-count"));
+      var decimals = parseInt(element.getAttribute("data-decimals") || "0", 10);
+      if (isNaN(target) || target === 0) { return; }
+      var started = null;
+      var duration = 600;
+      function step(now) {
+        if (started === null) { started = now; }
+        var progress = Math.min((now - started) / duration, 1);
+        var eased = 1 - Math.pow(1 - progress, 3);
+        element.textContent = (target * eased).toFixed(decimals);
+        if (progress < 1) { window.requestAnimationFrame(step); } else { element.textContent = target.toFixed(decimals); }
+      }
+      window.requestAnimationFrame(step);
+    });
+  }
+
   // Reveal controls that only make sense with JavaScript.
   document.querySelectorAll("[data-js-only]").forEach(function (element) {
     element.classList.remove("hidden");

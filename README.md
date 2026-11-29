@@ -84,8 +84,12 @@ application.
 - **Reports**: a machine-readable JSON report and a self-contained HTML report for every run.
 - **REST API** under `/api/v1` with a consistent error format, documented with OpenAPI 3.1
   and a locally served Swagger UI.
-- **Dashboard** (Flask + Jinja, local CSS/JS, no Node.js): overview, test cases, suites,
-  environments, run tests, run history, run details and reports.
+- **Dashboard** (Flask + Jinja, local CSS/JS, no Node.js): an overview with trend charts,
+  Quick test, test cases, suites, environments, run tests, run history, run details,
+  reports and settings; light and dark themes; works on phones.
+- **Trends and insights**: pass rate, results and response time (average and 95th
+  percentile) per run, slowest endpoints and flaky tests over the last 10, 30 or 90 runs,
+  with the change against the runs before. Every chart can also be read as a table.
 - **Deterministic mock API** under `/mock/api` and four demo suites that pass, fail or get
   blocked on purpose.
 - **Security controls**: outbound allowlist and SSRF protection, time/size/redirect limits,
@@ -105,7 +109,7 @@ application.
 | Web framework | Flask 3.1 (application factory, blueprints, Flask CLI) |
 | Web server | Waitress 3.0 |
 | Database | SQLite, accessed with SQLAlchemy 2.0 through Flask-SQLAlchemy 3.1 |
-| Dashboard | Jinja2 templates, plain CSS and JavaScript (no build step) |
+| Dashboard | Jinja2 templates, plain CSS and JavaScript (no build step); Chart.js 4.6.1 (vendored) for charts |
 | Outgoing HTTP requests | requests 2.34 / urllib3 2 with a custom guarded transport adapter |
 | Response validation | jsonschema 4.26 (JSON Schema draft 2020-12) |
 | API documentation | OpenAPI 3.1 document + Swagger UI 5.33.1 (vendored, served locally) |
@@ -516,8 +520,20 @@ with `"url": "ftp://example.com"` returns `422`:
 ## Using the dashboard
 
 Open http://127.0.0.1:5050/. The **Overview** page starts with a *Test any API* bar, then
-shows counts, recent runs, one-click *Quick run* buttons for every suite, the outbound
-request policy and any missing secrets. The top bar switches between Light, Dark and
+shows the trends of the last 10, 30 or 90 runs (of all runs or of one suite):
+
+- **Headline numbers** with a small trend line and the change against the runs before:
+  pass rate (share of tests that passed), number of runs, average response time and flaky
+  tests. A change is shown with an arrow and words, not only colour.
+- **Charts**: pass rate per run, results per run (passed / failed / errors), response time
+  per run (average and 95th percentile: the time 95% of requests beat) and the slowest
+  endpoints. Hover a point for details; *View as table* shows the same numbers as text.
+- **Flaky tests**: saved tests whose last 10 results switch between pass and fail at least
+  twice - a hint to look closer, not a verdict.
+
+Below are recent runs, one-click *Quick run* buttons for every suite, the outbound request
+policy and any missing secrets. The run details page adds a response time per test chart,
+and a test case page shows the trend of its recent results. The top bar switches between Light, Dark and
 System themes; on desktop the sidebar collapses to icons, on phones it opens as a menu.
 
 **Quick test: paste and run.** *Quick test* (first in the menu, or the bar on the overview)
@@ -645,7 +661,7 @@ Conda environment.
 ## Running the automated tests
 
 ```bash
-./run.sh test                          # pytest: 433 tests (267 unit, 166 integration)
+./run.sh test                          # pytest: 446 tests (267 unit, 179 integration)
 ./run.sh lint                          # ruff check + ruff format --check
 ./run.sh demo                          # end-to-end check of the four demo suites
 docker compose run --rm app test       # the same tests inside the Docker image
@@ -954,6 +970,11 @@ Design assumptions:
 - Test case, suite and environment names are unique (case-insensitive).
 - Swagger UI 5 is vendored under `app/static/vendor/` (Apache-2.0, license and notice files
   included) so the documentation works offline.
+- Chart.js 4.6.1 is vendored under `app/static/vendor/chartjs/` (MIT, license included,
+  checksum verified against npm) and loaded only on pages with charts. It injects no CSS
+  and uses no `eval`, so it works under the strict Content-Security-Policy. Chart colours
+  come from the theme; the status and line colours were checked for colour-blind
+  separation, and statuses always carry a text label too.
 
 ## Future improvements
 
@@ -963,4 +984,3 @@ Design assumptions:
   per-host concurrency limits.
 - User accounts and roles; Alembic migrations and PostgreSQL for teams.
 - Support for custom CA bundles.
-- Result trends and flaky-test detection.
